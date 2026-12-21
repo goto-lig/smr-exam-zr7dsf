@@ -23,9 +23,8 @@
   const STEPS = (CFG.STEPS || ["preg", "ovary", "treat", "memo"]).filter((s) => STEP_LABEL[s]);
   const OVARY = CFG.OVARY_OPTIONS || [];
   const PREG = CFG.PREG_OPTIONS || [];
-  const TREAT_GROUPS = (CFG.TREATMENT_GROUPS && CFG.TREATMENT_GROUPS.length)
-    ? CFG.TREATMENT_GROUPS
-    : [{ label: "", options: CFG.TREATMENT_OPTIONS || [] }];
+  const TREAT_PROGRAM = CFG.TREATMENT_PROGRAM || ["SS", "SS1日後", "SS2日後", "SS3日後", "SS4日後", "シダー", "シダー9日", "LH", "OS", "DO", "なし"];
+  const TREAT_THERAPY = CFG.TREATMENT_THERAPY || ["PG", "PG×2", "薬注"];
   const DISEASE = CFG.DISEASE_OPTIONS || [];
   const PRESETS = CFG.MEMO_PRESETS || [];
   const RANGES = CFG.ALERT_RANGES || {};
@@ -68,7 +67,7 @@
     preg: "", ovL: "", ovR: "", treat: [], disease: [], memo: "",
     done: false, step: "", updatedAt: "", dirty: false,
   });
-  const toArr = (t) => (Array.isArray(t) ? t : String(t || "").split("・").filter(Boolean));
+  const toArr = (t) => (Array.isArray(t) ? t : String(t || "").split(/[・＋+]/).filter(Boolean));
   const normRec = (r) => ({ ...blankRec(), ...(r || {}), treat: toArr(r && r.treat), disease: toArr(r && r.disease) });
   const recOf = (ear) => (state.rec[ear] ||= blankRec());
   const isFilled = (r) => !!(r && (r.preg || r.ovL || r.ovR || r.treat.length || r.disease.length || (r.memo || "").trim()));
@@ -368,39 +367,44 @@
   }
 
   function viewTreat(box, r) {
-    const multi = !!CFG.TREATMENT_MULTI;
-    box.appendChild(el("h2", "", multi ? "処置（複数可）" : "処置"));
+    // ダッシュボード検診表と同じ形：プログラムはどれか1つ、治療は併用できる（例：LH・PG）。
+    box.appendChild(el("h2", "", "処置"));
     const grids = [];
     const paint = () => grids.forEach((g) =>
       $$(".opt", g).forEach((n) => n.classList.toggle("on", cur().treat.includes(n.dataset.value))));
-    TREAT_GROUPS.forEach((grp, gi) => {
-      if (grp.label) box.appendChild(el("div", "sublbl", grp.label));
-      const g = el("div", "opts two");
-      (grp.options || []).forEach((o) => {
-        const cls = "opt" + (gi === 0 ? "" : " mid") + (o === "なし" ? " none" : "");
-        const b = btn(o, cls, () => {
-          if (!multi) {
-            edit((x) => { x.treat = [o]; });
-            paint();
-            autoAdvance();
-            return;
-          }
-          edit((x) => {
-            if (o === "なし") x.treat = x.treat.includes("なし") ? [] : ["なし"];
-            else {
-              const s = x.treat.filter((t) => t !== "なし");
-              x.treat = s.includes(o) ? s.filter((t) => t !== o) : [...s, o];
-            }
-          });
-          paint();
-        });
+    // 並びは常に「プログラム・治療」の順にそろえる（既存データの表記も壊さない）
+    const ordered = (list) => [
+      ...TREAT_PROGRAM.filter((o) => list.includes(o)),
+      ...TREAT_THERAPY.filter((o) => list.includes(o)),
+      ...list.filter((o) => !TREAT_PROGRAM.includes(o) && !TREAT_THERAPY.includes(o)),
+    ];
+    const section = (label, options, onTap) => {
+      box.appendChild(el("div", "sublbl", label));
+      const g = el("div", "opts three");
+      options.forEach((o) => {
+        const b = btn(o, "opt mid" + (o === "なし" ? " none" : ""), () => { onTap(o); paint(); });
         b.dataset.value = o;
         g.appendChild(b);
       });
       grids.push(g);
       box.appendChild(g);
+    };
+    section("プログラム（どれか1つ）", TREAT_PROGRAM, (o) => {
+      edit((x) => {
+        const therapy = x.treat.filter((t) => TREAT_THERAPY.includes(t));
+        if (o === "なし") x.treat = x.treat.includes("なし") ? [] : ["なし"];
+        else if (x.treat.includes(o)) x.treat = ordered(therapy); // 同じボタンをもう一度で取消
+        else x.treat = ordered([o, ...therapy]);
+      });
+    });
+    section("治療（併用可）", TREAT_THERAPY, (o) => {
+      edit((x) => {
+        const rest = x.treat.filter((t) => t !== "なし");
+        x.treat = ordered(rest.includes(o) ? rest.filter((t) => t !== o) : [...rest, o]);
+      });
     });
     paint();
+    box.appendChild(el("p", "hint", "プログラムと治療は組み合わせられます。選び終わったら「次へ」。"));
     if (r.treat.length) {
       box.appendChild(clearLink("処置を空欄に戻す", () => { edit((x) => { x.treat = []; }); paint(); }));
     }
@@ -793,7 +797,6 @@
   $("#csv").addEventListener("click", exportCsv);
 
   // ---------- 起動 ----------
-  $("#mode").textContent = DEMO ? "デモ" : BACKEND === "github" ? "本番" : "本番(GAS)";
   $("#settings").addEventListener("click", openSettings);
   $("#reload").addEventListener("click", () => loadDate($("#date").value));
   $("#date").addEventListener("change", () => loadDate($("#date").value));
