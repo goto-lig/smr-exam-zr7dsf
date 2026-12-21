@@ -1,0 +1,29 @@
+{
+ "date": "2026-12-20",
+ "note": "ダミーデータ（実在の個体ではありません）。耳標番号 D901〜D923 は架空。",
+ "cows": [
+  {"ear": "D901", "parity": 1, "dim": 35, "ai": "未授精", "milk": 31.2, "fat": 3.85, "mun": 10.4},
+  {"ear": "D902", "parity": 2, "dim": 41, "ai": "未授精", "milk": 42.6, "fat": 3.62, "mun": 12.1},
+  {"ear": "D903", "parity": 3, "dim": 48, "ai": "未授精", "milk": 45.3, "fat": 3.48, "mun": 13.6},
+  {"ear": "D904", "parity": 1, "dim": 52, "ai": "未授精", "milk": 29.8, "fat": 4.02, "mun": 9.7},
+  {"ear": "D905", "parity": 4, "dim": 57, "ai": "未授精", "milk": 47.1, "fat": 3.31, "mun": 14.2},
+  {"ear": "D906", "parity": 2, "dim": 63, "ai": "未授精", "milk": 40.4, "fat": 3.77, "mun": 11.8},
+  {"ear": "D907", "parity": 1, "dim": 70, "ai": "AI1回 11/22", "milk": 30.5, "fat": 3.95, "mun": 10.9},
+  {"ear": "D908", "parity": 3, "dim": 76, "ai": "AI1回 11/25", "milk": 43.9, "fat": 3.56, "mun": 15.3},
+  {"ear": "D909", "parity": 5, "dim": 82, "ai": "AI1回 11/19", "milk": 38.2, "fat": 4.11, "mun": 12.7},
+  {"ear": "D910", "parity": 2, "dim": 88, "ai": "AI1回 11/28", "milk": 39.6, "fat": 3.69, "mun": 11.2},
+  {"ear": "D911", "parity": 1, "dim": 95, "ai": "AI2回 11/16", "milk": 28.7, "fat": 4.24, "mun": 8.9},
+  {"ear": "D912", "parity": 3, "dim": 101, "ai": "AI2回 11/21", "milk": 41.5, "fat": 3.58, "mun": 13.9},
+  {"ear": "D913", "parity": 2, "dim": 109, "ai": "AI1回 11/14", "milk": 37.8, "fat": 3.83, "mun": 12.4},
+  {"ear": "D914", "parity": 4, "dim": 117, "ai": "AI2回 11/24", "milk": 40.1, "fat": 3.92, "mun": 14.8},
+  {"ear": "D915", "parity": 1, "dim": 124, "ai": "AI3回 11/27", "milk": 27.3, "fat": 4.36, "mun": 9.5},
+  {"ear": "D916", "parity": 2, "dim": 133, "ai": "AI2回 11/12", "milk": 35.9, "fat": 3.74, "mun": 11.6},
+  {"ear": "D917", "parity": 3, "dim": 141, "ai": "AI3回 12/3", "milk": 36.4, "fat": 4.05, "mun": 13.1},
+  {"ear": "D918", "parity": 1, "dim": 152, "ai": "AI2回 11/18", "milk": 26.6, "fat": 4.41, "mun": 10.2},
+  {"ear": "D919", "parity": 5, "dim": 168, "ai": "AI4回 11/20", "milk": 33.7, "fat": 4.18, "mun": 15.7},
+  {"ear": "D920", "parity": 2, "dim": 179, "ai": "AI3回 11/13", "milk": 32.9, "fat": 3.97, "mun": 12.9},
+  {"ear": "D921", "parity": 3, "dim": 196, "ai": "AI4回 11/26", "milk": 30.8, "fat": 4.29, "mun": 11.4},
+  {"ear": "D922", "parity": 1, "dim": 214, "ai": "AI3回 11/15", "milk": 24.1, "fat": 4.52, "mun": 10.8},
+  {"ear": "D923", "parity": 4, "dim": 238, "ai": "AI4回 11/17", "milk": 25.4, "fat": 4.47, "mun": 14.5}
+ ]
+}

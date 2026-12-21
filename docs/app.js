@@ -1,0 +1,745 @@
+/* 繁殖検診入力 — 依存ライブラリなし・ビルド不要
+ *
+ * 画面: 一覧（耳標番号のタイル） → 1頭ずつ [妊鑑] → [卵巣所見] → [処置] → [疾病・メモ] → 次の牛
+ * 記録: ボタンを押した瞬間・メモを1文字打った瞬間に端末(localStorage)へ保存。保存ボタンは無い。
+ *       画面の位置（どの日・どの牛・どの画面）も保存し、閉じても電源が落ちてもその場所から再開する。
+ * 送信: 保存先があれば、変更の数秒後・20秒ごと・電波復帰時・画面を閉じる時に自動送信。
+ * 保存先: BACKEND "github"（推奨。非公開データリポジトリを GitHub API で読み書き） / "gas"（Apps Script） / 未設定＝デモ
+ */
+(() => {
+  "use strict";
+  const CFG = window.EXAM_CONFIG || {};
+  const API = (CFG.API_URL || "").trim();
+  const GH = {
+    owner: (CFG.GH_OWNER || "").trim(), repo: (CFG.GH_REPO || "").trim(),
+    branch: (CFG.GH_BRANCH || "main").trim(), root: (CFG.GH_ROOT || "exams").trim(),
+  };
+  const BACKEND = CFG.BACKEND || (GH.owner && GH.repo ? "github" : API ? "gas" : "demo");
+  const DEMO = BACKEND === "demo" || (BACKEND === "github" && !(GH.owner && GH.repo)) || (BACKEND === "gas" && !API);
+  const $ = (s, el = document) => el.querySelector(s);
+  const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+
+  const STEP_LABEL = { preg: "妊鑑", ovary: "卵巣", treat: "処置", memo: "メモ" };
+  const STEPS = (CFG.STEPS || ["preg", "ovary", "treat", "memo"]).filter((s) => STEP_LABEL[s]);
+  const OVARY = CFG.OVARY_OPTIONS || [];
+  const PREG = CFG.PREG_OPTIONS || [];
+  const TREAT = CFG.TREATMENT_OPTIONS || [];
+  const DISEASE = CFG.DISEASE_OPTIONS || [];
+  const PRESETS = CFG.MEMO_PRESETS || [];
+
+  // ---------- 合言葉（URLの #k=... で受け取り、端末に保存して URL からは消す） ----------
+  // #以降はサーバーに送られないため、GitHub Pages のアクセスログにも残らない。
+  (function takeKeyFromHash() {
+    const m = location.hash.match(/[#&]k=([^&]+)/);
+    if (m) {
+      try { localStorage.setItem("exam:key", decodeURIComponent(m[1])); } catch { /* 下の保存警告で通知 */ }
+      history.replaceState(history.state, "", location.pathname + location.search);
+    }
+  })();
+  const getKey = () => localStorage.getItem("exam:key") || "";
+  const getWho = () => localStorage.getItem("exam:who") || "";
+
+  // ---------- 端末内保存 ----------
+  let storageWarned = false;
+  const LS = {
+    get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
+    set(k, v) {
+      try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) {
+        if (!storageWarned) {
+          storageWarned = true;
+          alert("この端末に保存できません（プライベートブラウズ・容量不足など）。通常モードで開き直してください。\n" + e.message);
+        }
+        return false;
+      }
+    },
+  };
+  // ブラウザに「この保存領域を勝手に消さないで」と依頼（対応ブラウザのみ）
+  try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch { /* 非対応 */ }
+
+  const dataKey = (d) => "exam:data:" + d;
+  const UI_KEY = "exam:ui";
+
+  const state = { date: "", cows: [], rec: {}, ear: null, step: null };
+
+  const blankRec = () => ({
+    preg: "", ovL: "", ovR: "", treat: [], disease: [], memo: "",
+    done: false, step: "", updatedAt: "", dirty: false,
+  });
+  const toArr = (t) => (Array.isArray(t) ? t : String(t || "").split("・").filter(Boolean));
+  const normRec = (r) => ({ ...blankRec(), ...(r || {}), treat: toArr(r && r.treat), disease: toArr(r && r.disease) });
+  const recOf = (ear) => (state.rec[ear] ||= blankRec());
+  const isFilled = (r) => !!(r && (r.preg || r.ovL || r.ovR || r.treat.length || r.disease.length || (r.memo || "").trim()));
+  const statusOf = (r) => (r && r.done ? "done" : isFilled(r) ? "part" : "");
+  const cowOf = (ear) => state.cows.find((c) => c.ear === ear);
+  const cur = () => recOf(state.ear);
+
+  function persistUi() {
+    LS.set(UI_KEY, { date: state.date, ear: state.ear, step: state.step, at: Date.now() });
+  }
+  function persist() {
+    if (!state.date) return;
+    LS.set(dataKey(state.date), { cows: state.cows, rec: state.rec, savedAt: new Date().toISOString() });
+    persistUi();
+  }
+
+  /** 入力を1つ変更するたびに呼ぶ：即保存 → 送信予約 */
+  function edit(mut) {
+    const r = recOf(state.ear);
+    mut(r);
+    r.updatedAt = new Date().toISOString();
+    r.dirty = true;
+    persist();
+    scheduleSend(BACKEND === "github" ? 4000 : 1500); // GitHub は1回の送信＝1コミットなので少し長めにまとめる
+    paintTabs();
+    paintSaved();
+    renderSync();
+  }
+
+  // ---------- 共通部品 ----------
+  function btn(label, cls, onClick) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = cls || "";
+    b.textContent = label;
+    if (onClick) b.addEventListener("click", onClick);
+    return b;
+  }
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  const fmt = (v) => (v === null || v === undefined || v === "" ? "－" : v);
+  // 検診表の区分（tools/make_exam_list.py が付ける）をタイルに短く出す
+  const catShort = (c) => ({ "妊娠鑑定": "妊鑑", "妊娠鑑定（再）": "再鑑", "フレッシュ": "フレ", "授精歴なし": "未AI" })[c] || c;
+  let toastTimer = null;
+  function toast(msg) {
+    let t = $("#toast");
+    if (!t) { t = el("div", "toast"); t.id = "toast"; document.body.appendChild(t); }
+    t.textContent = msg;
+    t.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove("show"), 2200);
+  }
+
+  function summary(r) {
+    const p = [];
+    if (r.preg) p.push("妊" + r.preg);
+    if (r.ovL || r.ovR) p.push(`左${r.ovL || "・"}右${r.ovR || "・"}`);
+    if (r.treat.length) p.push(r.treat.join("・"));
+    if (r.disease.length) p.push(r.disease.join("・"));
+    if ((r.memo || "").trim()) p.push("📝");
+    return p.join(" ");
+  }
+
+  // ---------- 1画面目：一覧 ----------
+  const scrList = $("#scrList");
+  const scrCow = $("#scrCow");
+
+  function showList() {
+    clearTimeout(advTimer);
+    const last = state.ear;
+    state.ear = null;
+    state.step = null;
+    scrCow.hidden = true;
+    scrList.hidden = false;
+    persistUi();
+    renderGrid();
+    if (last) {
+      const t = $(`.tile[data-ear="${CSS.escape(last)}"]`);
+      if (t) t.scrollIntoView({ block: "center" });
+    } else window.scrollTo(0, 0);
+  }
+
+  function renderGrid() {
+    const grid = $("#grid");
+    grid.replaceChildren();
+    const onlyTodo = $("#onlyTodo").checked;
+    if (!state.cows.length) {
+      grid.appendChild(el("div", "empty",
+        DEMO ? "ダミーデータを読み込めませんでした。" : "この日の検診対象牛がありません。日付を確認して「読込」を押してください。"));
+    }
+    state.cows.forEach((c) => {
+      const r = state.rec[c.ear];
+      const st = statusOf(r);
+      if (onlyTodo && st === "done") return;
+      const t = btn("", "tile " + st, () => openCow(c.ear));
+      t.dataset.ear = c.ear;
+      t.append(el("span", "ear", c.ear), el("span", "sub", `${fmt(c.parity)}産 ${fmt(c.dim)}日${c.cat ? " " + catShort(c.cat) : ""}`),
+        el("span", "sum", r ? summary(r) : ""));
+      grid.appendChild(t);
+    });
+    const done = state.cows.filter((c) => statusOf(state.rec[c.ear]) === "done").length;
+    $("#progress").textContent = `${done}/${state.cows.length} 済`;
+    renderSync();
+  }
+
+  // ---------- 2画面目以降：1頭の入力 ----------
+  const isAiCow = (cow) => {
+    const t = String((cow && cow.ai) || "").trim();
+    return !!t && !/未授精|^[-－ー・]$/.test(t);
+  };
+  /** この牛で順に進む画面（妊鑑は授精済みの牛だけ。設定で全頭にもできる） */
+  const flowOf = (cow) => STEPS.filter((s) => s !== "preg" || CFG.PREG_FOR === "all" || isAiCow(cow));
+  const nextStepOf = (cow, s) => STEPS.slice(STEPS.indexOf(s) + 1).find((x) => flowOf(cow).includes(x));
+  const prevStepOf = (cow, s) => STEPS.slice(0, STEPS.indexOf(s)).reverse().find((x) => flowOf(cow).includes(x));
+  const stepHasValue = (r, s) =>
+    s === "preg" ? !!r.preg : s === "ovary" ? !!(r.ovL || r.ovR) : s === "treat" ? r.treat.length > 0
+      : r.disease.length > 0 || !!(r.memo || "").trim();
+
+  function openCow(ear, step) {
+    const cow = cowOf(ear);
+    if (!cow) return showList();
+    const r = recOf(ear);
+    state.ear = ear;
+    if (!step || !STEPS.includes(step)) step = STEPS.includes(r.step) ? r.step : flowOf(cow)[0];
+    scrList.hidden = true;
+    scrCow.hidden = false;
+    if (!(history.state && history.state.cow)) history.pushState({ cow: 1 }, "");
+    go(step);
+  }
+
+  function go(step) {
+    clearTimeout(advTimer);
+    state.step = step;
+    const r = recOf(state.ear);
+    r.step = step; // どの画面まで進んだか（送信対象ではない）
+    persist();
+    renderCow();
+    window.scrollTo(0, 0);
+  }
+
+  function renderCow() {
+    const cow = cowOf(state.ear);
+    const r = recOf(state.ear);
+    $("#cowEar").textContent = cow.ear;
+    $("#cowMeta").textContent = (cow.cat ? `【${cow.cat}】` : "") +
+      `${fmt(cow.parity)}産・分娩後${fmt(cow.dim)}日・${cow.ai || "－"}｜乳量${fmt(cow.milk)} 乳脂${fmt(cow.fat)} MUN${fmt(cow.mun)}`;
+    const i = state.cows.indexOf(cow);
+    $("#prevCow").disabled = i <= 0;
+    $("#nextCow").disabled = i >= state.cows.length - 1;
+
+    const tabs = $("#tabs");
+    tabs.replaceChildren();
+    const flow = flowOf(cow);
+    STEPS.forEach((s) => {
+      const t = btn(STEP_LABEL[s], "tab", () => go(s));
+      t.dataset.step = s;
+      if (!flow.includes(s)) t.classList.add("off");
+      tabs.appendChild(t);
+    });
+    paintTabs();
+
+    const box = $("#step");
+    box.replaceChildren();
+    ({ preg: viewPreg, ovary: viewOvary, treat: viewTreat, memo: viewMemo })[state.step](box, r, cow);
+
+    const prev = prevStepOf(cow, state.step);
+    $("#back").textContent = prev ? `◀ ${STEP_LABEL[prev]}へ` : "◀ 一覧へ";
+    const next = nextStepOf(cow, state.step);
+    $("#fwd").textContent = next ? `${STEP_LABEL[next]}へ ▶` : "完了・次の牛 ▶";
+    $("#fwd").classList.toggle("finish", !next);
+    paintSaved();
+    renderSync();
+  }
+
+  function paintTabs() {
+    if (!state.ear) return;
+    const r = recOf(state.ear);
+    $$("#tabs .tab").forEach((t) => {
+      t.classList.toggle("cur", t.dataset.step === state.step);
+      t.classList.toggle("has", stepHasValue(r, t.dataset.step));
+    });
+  }
+
+  function paintSaved() {
+    const r = state.ear && state.rec[state.ear];
+    $("#savedAt").textContent = r && r.updatedAt
+      ? "端末に記録済 " + new Date(r.updatedAt).toLocaleTimeString("ja-JP", { hour12: false })
+      : "まだ入力なし";
+  }
+
+  // --- 画面ごとの中身 ---
+  let advTimer = null;
+  /** 選んだ直後に少し間をおいて次の画面へ（押した色を一瞬見せる） */
+  function autoAdvance() {
+    clearTimeout(advTimer);
+    const ear = state.ear, step = state.step;
+    advTimer = setTimeout(() => { if (state.ear === ear && state.step === step) forward(); }, 300);
+  }
+
+  function clearLink(label, onClick) {
+    return btn(label, "clearlink", onClick);
+  }
+
+  function viewPreg(box, r, cow) {
+    box.appendChild(el("h2", "", "妊鑑"));
+    if (!isAiCow(cow)) box.appendChild(el("p", "hint", "この牛は授精記録がありません（必要なときだけ入力）"));
+    const g = el("div", "opts two tall");
+    PREG.forEach((o) => {
+      const b = btn(o, "opt " + (o === "＋" ? "plus" : "minus") + (r.preg === o ? " on" : ""), () => {
+        edit((x) => { x.preg = o; });
+        $$(".opt", g).forEach((n) => n.classList.toggle("on", n === b));
+        autoAdvance();
+      });
+      g.appendChild(b);
+    });
+    box.appendChild(g);
+    box.appendChild(btn("妊鑑しない ▶", "opt wide skip", () => {
+      if (cur().preg) edit((x) => { x.preg = ""; });
+      forward();
+    }));
+  }
+
+  function viewOvary(box, r) {
+    box.appendChild(el("h2", "", "卵巣所見"));
+    [["ovL", "左"], ["ovR", "右"]].forEach(([f, label]) => {
+      const sec = el("div", "side");
+      sec.appendChild(el("div", "sidelbl", label));
+      const g = el("div", "opts four");
+      OVARY.forEach((o) => {
+        const b = btn(o, "opt" + (r[f] === o ? " on" : ""), () => {
+          const v = cur()[f] === o ? "" : o; // 同じボタンをもう一度押すと取消
+          edit((x) => { x[f] = v; });
+          $$(".opt", g).forEach((n) => n.classList.toggle("on", n === b && !!v));
+          if (cur().ovL && cur().ovR) autoAdvance(); // 左右そろったら次の画面へ
+        });
+        g.appendChild(b);
+      });
+      sec.appendChild(g);
+      box.appendChild(sec);
+    });
+    box.appendChild(el("p", "hint", "左右を押すと自動で処置へ進みます。記録しない場合は「次へ」。"));
+  }
+
+  function viewTreat(box, r) {
+    const multi = !!CFG.TREATMENT_MULTI;
+    box.appendChild(el("h2", "", multi ? "処置（複数可）" : "処置"));
+    const g = el("div", "opts two");
+    const paint = () => $$(".opt", g).forEach((n) => n.classList.toggle("on", cur().treat.includes(n.textContent)));
+    TREAT.forEach((o) => {
+      const b = btn(o, "opt" + (o === "なし" ? " none" : ""), () => {
+        if (!multi) {
+          edit((x) => { x.treat = [o]; });
+          paint();
+          autoAdvance();
+          return;
+        }
+        edit((x) => {
+          if (o === "なし") x.treat = x.treat.includes("なし") ? [] : ["なし"];
+          else {
+            const s = x.treat.filter((t) => t !== "なし");
+            x.treat = s.includes(o) ? s.filter((t) => t !== o) : [...s, o];
+          }
+        });
+        paint();
+      });
+      g.appendChild(b);
+    });
+    box.appendChild(g);
+    paint();
+    if (r.treat.length) {
+      box.appendChild(clearLink("処置を空欄に戻す", () => { edit((x) => { x.treat = []; }); paint(); }));
+    }
+  }
+
+  function viewMemo(box, r) {
+    box.appendChild(el("h2", "", "疾病・メモ"));
+    if (DISEASE.length) {
+      box.appendChild(el("div", "sublbl", "疾病（Farmnoteに疾病登録）"));
+      const g = el("div", "opts two");
+      DISEASE.forEach((o) => {
+        const b = btn(o, "opt mid" + (r.disease.includes(o) ? " on" : ""), () => {
+          edit((x) => { x.disease = x.disease.includes(o) ? x.disease.filter((d) => d !== o) : [...x.disease, o]; });
+          b.classList.toggle("on", cur().disease.includes(o));
+        });
+        g.appendChild(b);
+      });
+      box.appendChild(g);
+    }
+
+    const ta = el("textarea", "memo");
+    ta.rows = 3;
+    ta.placeholder = "自由記入（音声入力も可）";
+    ta.value = r.memo;
+
+    if (PRESETS.length) {
+      box.appendChild(el("div", "sublbl", "定型メモ（押すと追記／もう一度で取消）"));
+      const g = el("div", "opts three");
+      const tokens = () => (cur().memo || "").split(/\s+/).filter(Boolean);
+      PRESETS.forEach((o) => {
+        const b = btn(o, "opt small" + (tokens().includes(o) ? " on" : ""), () => {
+          edit((x) => {
+            const t = tokens();
+            x.memo = t.includes(o) ? t.filter((w) => w !== o).join(" ") : [...t, o].join(" ");
+          });
+          ta.value = cur().memo;
+          $$(".opt", g).forEach((n) => n.classList.toggle("on", tokens().includes(n.textContent)));
+        });
+        g.appendChild(b);
+      });
+      box.appendChild(g);
+    }
+
+    box.appendChild(el("div", "sublbl", "メモ"));
+    ta.addEventListener("input", () => edit((x) => { x.memo = ta.value; })); // 1文字ごとに端末へ記録
+    box.appendChild(ta);
+  }
+
+  // --- 進む・戻る・牛の切替 ---
+  function forward() {
+    const cow = cowOf(state.ear);
+    const next = nextStepOf(cow, state.step);
+    if (next) return go(next);
+    finishCow();
+  }
+
+  function backward() {
+    const cow = cowOf(state.ear);
+    const prev = prevStepOf(cow, state.step);
+    if (prev) go(prev); else leaveToList();
+  }
+
+  function finishCow() {
+    const ear = state.ear;
+    const r = recOf(ear);
+    if (!r.done) edit((x) => { x.done = true; });
+    r.step = ""; // 次に開いたときは最初の画面から
+    persist();
+    const i = state.cows.findIndex((c) => c.ear === ear);
+    const order = [...state.cows.slice(i + 1), ...state.cows.slice(0, i)];
+    const nxt = order.find((c) => statusOf(state.rec[c.ear]) !== "done");
+    if (nxt) {
+      toast(`${ear} 完了 → ${nxt.ear}`);
+      state.ear = nxt.ear;
+      const nr = recOf(nxt.ear);
+      go(STEPS.includes(nr.step) ? nr.step : flowOf(nxt)[0]);
+    } else {
+      toast("全頭入力しました");
+      leaveToList();
+    }
+  }
+
+  function switchCow(delta) {
+    const i = state.cows.findIndex((c) => c.ear === state.ear);
+    const c = state.cows[i + delta];
+    if (!c) return;
+    state.ear = c.ear;
+    const r = recOf(c.ear);
+    go(STEPS.includes(r.step) ? r.step : flowOf(c)[0]);
+  }
+
+  function leaveToList() {
+    if (history.state && history.state.cow) history.back(); // popstate で一覧へ
+    else showList();
+  }
+  // スマホの「戻る」ボタン・スワイプで一覧に戻る（サイトから出てしまわない）
+  window.addEventListener("popstate", () => { if (!scrCow.hidden) showList(); });
+
+  // ---------- 送信（Google Apps Script） ----------
+  async function api(params, body) {
+    const url = new URL(API);
+    Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v));
+    const opt = body
+      ? { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(body) }
+      : {};
+    const res = await fetch(url, opt); // text/plain にして CORS プリフライトを回避
+    const j = await res.json();
+    if (!j.ok) throw new Error(j.error || "サーバーエラー");
+    return j;
+  }
+
+  const toWire = (ear, r) => ({
+    ear, preg: r.preg, ovL: r.ovL, ovR: r.ovR, treat: r.treat.join("・"), disease: r.disease.join("・"),
+    memo: r.memo, done: r.done ? "1" : "", updatedAt: r.updatedAt,
+  });
+
+  // ---------- 送信（GitHub：非公開データリポジトリ） ----------
+  // アクセスキー＝そのデータリポジトリ1つだけに Contents 読み書き権限を持つ fine-grained トークン。
+  // ページ（公開）には書かず、配布リンクの #k=… で端末にだけ保存する（合言葉と同じ扱い）。
+  // 1頭1ファイル（exams/日付/results/耳標.json）。同じ牛は上書き。git の履歴に全版が残る。
+  const shaOf = {}; // "日付|耳標" → ファイルの sha（上書きに必要）
+  const enc = encodeURIComponent;
+  const ghPath = (...p) => [GH.root, ...p].map(enc).join("/");
+  const b64enc = (s) => { let b = ""; new TextEncoder().encode(s).forEach((x) => { b += String.fromCharCode(x); }); return btoa(b); };
+  const b64dec = (s) => new TextDecoder().decode(Uint8Array.from(atob(String(s).replace(/\s/g, "")), (c) => c.charCodeAt(0)));
+
+  async function gh(path, { method = "GET", body, keepalive = false, allow404 = false } = {}) {
+    const url = `https://api.github.com/repos/${enc(GH.owner)}/${enc(GH.repo)}/contents/${path}`
+      + (method === "GET" ? `?ref=${enc(GH.branch)}` : "");
+    const res = await fetch(url, {
+      method, keepalive, cache: "no-store",
+      headers: {
+        Authorization: "Bearer " + getKey(), Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28",
+        ...(body ? { "Content-Type": "application/json" } : {}),
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    if (res.status === 404 && allow404) return null;
+    if (!res.ok) {
+      const e = new Error(res.status === 401 ? "アクセスキーが無効です（期限切れ・取り消し）"
+        : res.status === 403 ? "アクセスキーに権限がありません／回数制限" : res.status === 404 ? "データリポジトリが見つかりません（キーの対象を確認）"
+          : `GitHub ${res.status}`);
+      e.status = res.status;
+      throw e;
+    }
+    return res.json();
+  }
+
+  async function ghLoad(d) {
+    const t = await gh(ghPath(d, "targets.json"), { allow404: true });
+    const cows = t ? (JSON.parse(b64dec(t.content)).cows || []) : [];
+    const list = (await gh(ghPath(d, "results"), { allow404: true })) || [];
+    const records = {};
+    await Promise.all(list.filter((f) => f.type === "file" && f.name.endsWith(".json")).map(async (f) => {
+      const ear = f.name.slice(0, -5);
+      try {
+        const x = await gh(ghPath(d, "results", f.name));
+        shaOf[d + "|" + ear] = x.sha;
+        records[ear] = JSON.parse(b64dec(x.content));
+      } catch { /* 1頭読めなくても続ける */ }
+    }));
+    return { cows, records };
+  }
+
+  /** 1頭分を書く。sha が古い・無い場合は取り直し、相手の方が新しければ上書きしない */
+  async function ghSaveOne(d, w, who) {
+    const path = ghPath(d, "results", w.ear + ".json");
+    const content = b64enc(JSON.stringify({ date: d, ...w, who, savedAt: new Date().toISOString() }, null, 1) + "\n");
+    const put = (sha) => gh(path, { method: "PUT", body: { message: `検診入力 ${d} ${w.ear}`, content, branch: GH.branch, ...(sha ? { sha } : {}) } });
+    for (let i = 0; i < 3; i++) {
+      try {
+        const r = await put(shaOf[d + "|" + w.ear]);
+        shaOf[d + "|" + w.ear] = r.content.sha;
+        return;
+      } catch (e) {
+        if (![409, 422].includes(e.status)) throw e;
+        const cur = await gh(path, { allow404: true });
+        shaOf[d + "|" + w.ear] = cur ? cur.sha : undefined;
+        if (cur && String(JSON.parse(b64dec(cur.content)).updatedAt || "") >= String(w.updatedAt || "")) return; // 既に同じか新しい
+      }
+    }
+    throw new Error("書き込みが競合しました（再試行します）");
+  }
+
+  async function saveRecords(d, records) {
+    if (BACKEND === "github") {
+      for (const w of records) await ghSaveOne(d, w, getWho());
+    } else {
+      await api({ action: "save" }, { action: "save", key: getKey(), date: d, who: getWho(), records });
+    }
+  }
+
+  /** 未送信がある日付（今開いている日以外も。前日の送り残しも拾う） */
+  function pendingDates() {
+    const out = new Set();
+    if (Object.values(state.rec).some((r) => r.dirty)) out.add(state.date);
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k || !k.startsWith("exam:data:")) continue;
+      const d = k.slice(10);
+      if (d === state.date) continue;
+      const v = LS.get(k);
+      if (v && v.rec && Object.values(v.rec).some((r) => r.dirty)) out.add(d);
+    }
+    return [...out];
+  }
+  const dirtyCount = () => Object.values(state.rec).filter((r) => r.dirty).length;
+
+  let sendTimer = null;
+  let sending = false;
+  let lastError = "";
+  function scheduleSend(ms) {
+    if (DEMO) return;
+    clearTimeout(sendTimer);
+    sendTimer = setTimeout(() => sendAll(true), ms);
+  }
+
+  async function sendAll(silent) {
+    if (DEMO) { if (!silent) alert("デモモードです（保存先未設定）。入力は端末内にだけ保存されています。"); return; }
+    if (sending) return;
+    const dates = pendingDates();
+    if (!dates.length) { if (!silent) alert("未送信のデータはありません。"); return; }
+    if (!navigator.onLine) { if (!silent) alert("圏外です。電波が戻ったら自動で送信します。"); return; }
+    if (!getKey()) { if (!silent) openSettings(); return; }
+    sending = true;
+    renderSync();
+    let n = 0;
+    try {
+      for (const d of dates) {
+        const src = d === state.date ? state.rec : ((LS.get(dataKey(d)) || {}).rec || {});
+        const records = Object.entries(src).filter(([, r]) => r.dirty).map(([ear, r]) => toWire(ear, normRec(r)));
+        if (!records.length) continue;
+        await saveRecords(d, records);
+        const sent = Object.fromEntries(records.map((x) => [x.ear, x.updatedAt]));
+        // 送信中に書き換えられた牛は未送信のまま残す
+        if (d === state.date) {
+          Object.entries(state.rec).forEach(([ear, r]) => { if (r.dirty && sent[ear] === r.updatedAt) r.dirty = false; });
+          persist();
+        } else {
+          const v = LS.get(dataKey(d)) || {};
+          Object.entries(v.rec || {}).forEach(([ear, r]) => { if (r.dirty && sent[ear] === r.updatedAt) r.dirty = false; });
+          LS.set(dataKey(d), v);
+        }
+        n += records.length;
+      }
+      lastError = "";
+      if (!silent) alert(`${n}頭分を送信しました。`);
+    } catch (e) {
+      lastError = e.message;
+      if (!silent) alert("送信できませんでした。端末には保存されています。\n" + e.message);
+    } finally {
+      sending = false;
+      renderSync();
+    }
+  }
+
+  /** 画面を閉じる・アプリを切り替える瞬間の最後の送信（届いたかは確認できないので未送信印は残し、次回また送る） */
+  function beaconFlush() {
+    persist();
+    if (DEMO || !getKey() || (BACKEND !== "github" && !navigator.sendBeacon)) return;
+    const records = Object.entries(state.rec).filter(([, r]) => r.dirty).map(([ear, r]) => toWire(ear, r));
+    if (!records.length) return;
+    if (BACKEND === "github") {
+      // keepalive 付き fetch は画面を閉じた後も送信が続く（sha が古ければ失敗するが、次回起動時に再送される）
+      records.forEach((w) => {
+        const content = b64enc(JSON.stringify({ date: state.date, ...w, who: getWho(), savedAt: new Date().toISOString() }, null, 1) + "\n");
+        const sha = shaOf[state.date + "|" + w.ear];
+        gh(ghPath(state.date, "results", w.ear + ".json"), {
+          method: "PUT", keepalive: true,
+          body: { message: `検診入力 ${state.date} ${w.ear}`, content, branch: GH.branch, ...(sha ? { sha } : {}) },
+        }).then((r) => { shaOf[state.date + "|" + w.ear] = r.content.sha; }).catch(() => { /* 次回送信 */ });
+      });
+      return;
+    }
+    const body = JSON.stringify({ action: "save", key: getKey(), date: state.date, who: getWho(), records });
+    try { navigator.sendBeacon(API + (API.includes("?") ? "&" : "?") + "action=save", new Blob([body], { type: "text/plain;charset=utf-8" })); } catch { /* 次回送信 */ }
+  }
+
+  function renderSync() {
+    const n = dirtyCount();
+    $$(".js-sync").forEach((s) => {
+      s.classList.toggle("dirty", !DEMO && (n > 0 || !!lastError));
+      s.textContent = DEMO ? "端末に保存（デモ）"
+        : sending ? "送信中…"
+          : n ? `未送信 ${n}頭${lastError ? "（再試行します）" : ""}` : "送信済 ✓";
+    });
+  }
+
+  // ---------- 対象牛の読込 ----------
+  async function loadDate(d) {
+    if (!d) return;
+    if (state.date && state.date !== d) persist();
+    state.date = d;
+    const local = LS.get(dataKey(d));
+    state.cows = (local && local.cows) || [];
+    state.rec = {};
+    Object.entries((local && local.rec) || {}).forEach(([ear, r]) => { state.rec[ear] = normRec(r); });
+    persistUi();
+    refreshView();
+
+    try {
+      if (DEMO) {
+        if (!state.cows.length) {
+          const j = await (await fetch("sample/dummy_2026-12-20.json", { cache: "no-store" })).json();
+          if (state.date !== d) return;
+          state.cows = j.cows || [];
+        }
+      } else {
+        if (!getKey()) { openSettings(); return; }
+        const j = BACKEND === "github" ? await ghLoad(d) : await api({ action: "targets", date: d, key: getKey() });
+        if (state.date !== d) return; // 読込中に日付が変わった
+        if ((j.cows || []).length) state.cows = j.cows;
+        // サーバーの入力結果を取り込む（この端末で未送信の牛は端末側を優先）
+        Object.entries(j.records || {}).forEach(([ear, sr]) => {
+          const lr = state.rec[ear];
+          if (lr && lr.dirty) return;
+          const nr = normRec({ ...sr, dirty: false });
+          nr.done = sr.done === "1" || sr.done === true || !!(lr && lr.done);
+          nr.step = lr ? lr.step : "";
+          state.rec[ear] = nr;
+        });
+      }
+      persist();
+    } catch (e) {
+      alert("対象牛を読み込めませんでした（電波・合言葉／アクセスキーを確認）。端末に残っている内容で続けます。\n" + e.message);
+    }
+    refreshView();
+    scheduleSend(500);
+  }
+
+  function refreshView() {
+    $("#date").value = state.date;
+    if (scrCow.hidden) renderGrid();
+    else if (!cowOf(state.ear)) showList();
+    else if (document.activeElement && document.activeElement.tagName === "TEXTAREA") renderSync(); // 入力中は描き直さない
+    else renderCow();
+  }
+
+  // ---------- CSV（電波がない時の控え・手渡し用） ----------
+  function exportCsv() {
+    const head = ["検診日", "耳標番号", "産次", "分娩後日数", "AI/前回", "乳量", "乳脂", "MUN",
+      "左卵巣", "右卵巣", "妊鑑", "処置", "疾病", "メモ", "完了", "入力者", "更新日時"];
+    const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const rows = state.cows.map((c) => {
+      const r = normRec(state.rec[c.ear]);
+      return [state.date, c.ear, c.parity, c.dim, c.ai, c.milk, c.fat, c.mun,
+        r.ovL, r.ovR, r.preg, r.treat.join("・"), r.disease.join("・"), r.memo, r.done ? "1" : "", getWho(), r.updatedAt]
+        .map(q).join(",");
+    });
+    const blob = new Blob(["﻿" + [head.map(q).join(","), ...rows].join("\r\n")], { type: "text/csv" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `検診入力_${state.date || "未設定"}.csv`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }
+
+  // ---------- 設定 ----------
+  function openSettings() {
+    $("#keyInput").value = getKey();
+    $("#whoInput").value = getWho();
+    $("#keyDialog").showModal();
+  }
+  $("#keySave").addEventListener("click", () => {
+    localStorage.setItem("exam:key", $("#keyInput").value.trim());
+    localStorage.setItem("exam:who", $("#whoInput").value.trim());
+  });
+  $("#keyDialog").addEventListener("close", () => {
+    if ($("#keyDialog").returnValue === "ok" && !DEMO) loadDate($("#date").value);
+  });
+  $("#sendNow").addEventListener("click", () => sendAll(false));
+  $("#csv").addEventListener("click", exportCsv);
+
+  // ---------- 起動 ----------
+  $("#mode").textContent = DEMO ? "デモ" : BACKEND === "github" ? "本番" : "本番(GAS)";
+  $("#settings").addEventListener("click", openSettings);
+  $("#reload").addEventListener("click", () => loadDate($("#date").value));
+  $("#date").addEventListener("change", () => loadDate($("#date").value));
+  $("#onlyTodo").addEventListener("change", renderGrid);
+  $("#toList").addEventListener("click", leaveToList);
+  $("#prevCow").addEventListener("click", () => switchCow(-1));
+  $("#nextCow").addEventListener("click", () => switchCow(1));
+  $("#back").addEventListener("click", backward);
+  $("#fwd").addEventListener("click", forward);
+
+  window.addEventListener("online", () => sendAll(true));
+  setInterval(() => { if (!DEMO && pendingDates().length) sendAll(true); }, 20000);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") beaconFlush(); });
+  window.addEventListener("pagehide", beaconFlush);
+
+  const iso = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  (async () => {
+    // 前回の続きから再開（16時間以内に触っていれば、同じ日・同じ牛・同じ画面へ）
+    const ui = LS.get(UI_KEY);
+    const resume = ui && ui.date && Date.now() - (ui.at || 0) < 16 * 3600 * 1000;
+    const d = resume ? ui.date : DEMO ? "2026-12-20" : iso(new Date());
+    history.replaceState(null, "");
+    await loadDate(d);
+    if (resume && ui.ear && cowOf(ui.ear)) {
+      openCow(ui.ear, ui.step);
+      toast(`前回の続き：${ui.ear}`);
+    } else showList();
+  })();
+})();

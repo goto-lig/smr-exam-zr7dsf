@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#1f5f3f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>繁殖検診入力</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- ===== 1画面目：検診対象牛の一覧 ===== -->
+<section id="scrList" class="screen">
+  <header class="top">
+    <div class="row">
+      <h1>繁殖検診</h1>
+      <span id="mode" class="badge"></span>
+      <button id="settings" class="icon" type="button" aria-label="設定">⚙</button>
+    </div>
+    <div class="row">
+      <input type="date" id="date" aria-label="検診日">
+      <button id="reload" class="ghost" type="button">読込</button>
+    </div>
+    <div class="row small">
+      <span id="progress">0/0 済</span>
+      <label class="toggle"><input type="checkbox" id="onlyTodo"> 未完了だけ</label>
+      <span class="sync js-sync"></span>
+    </div>
+  </header>
+  <main id="grid" class="grid" aria-live="polite"></main>
+  <p class="legend small"><span class="dot"></span>未入力　<span class="dot part"></span>入力中　<span class="dot done"></span>完了</p>
+</section>
+
+<!-- ===== 2画面目以降：1頭の入力（1画面＝1項目） ===== -->
+<section id="scrCow" class="screen" hidden>
+  <header class="cowbar">
+    <div class="row">
+      <button id="toList" class="navbtn" type="button">☰ 一覧</button>
+      <button id="prevCow" class="navbtn arrow" type="button" aria-label="前の牛">◀</button>
+      <div class="cowid"><span id="cowEar"></span></div>
+      <button id="nextCow" class="navbtn arrow" type="button" aria-label="次の牛">▶</button>
+    </div>
+    <div id="cowMeta" class="cowmeta"></div>
+    <nav id="tabs" class="tabs"></nav>
+  </header>
+
+  <main id="step" class="step"></main>
+
+  <footer class="stepnav">
+    <button id="back" type="button" class="big ghost">◀ 戻る</button>
+    <button id="fwd" type="button" class="big primary">次へ ▶</button>
+  </footer>
+  <div class="savebar small"><span id="savedAt"></span><span class="sync js-sync"></span></div>
+</section>
+
+<dialog id="keyDialog">
+  <form method="dialog">
+    <h2>設定</h2>
+    <p class="small">牧場から伝えられた合言葉（アクセスキー）を入力してください。この端末にだけ保存されます。通常は配布リンクを開くと自動で入ります。</p>
+    <input id="keyInput" type="password" autocomplete="off" placeholder="合言葉（アクセスキー）">
+    <label class="small">入力者名 <input id="whoInput" type="text" placeholder="例：山田"></label>
+    <div class="row">
+      <button id="sendNow" type="button" class="ghost">今すぐ送信</button>
+      <button id="csv" type="button" class="ghost">CSV保存（控え）</button>
+    </div>
+    <div class="row end">
+      <button value="cancel" class="ghost">閉じる</button>
+      <button id="keySave" value="ok" class="primary">保存</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
