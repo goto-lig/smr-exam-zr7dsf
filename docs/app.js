@@ -71,6 +71,12 @@
   const isFilled = (r) => !!(r && (r.preg || r.ovL || r.ovR || r.treat.length || r.disease.length || (r.memo || "").trim()));
   const statusOf = (r) => (r && r.done ? "done" : isFilled(r) ? "part" : "");
   const cowOf = (ear) => state.cows.find((c) => c.ear === ear);
+  // 個体番号（耳標）は常に昇順で表示する（データ側の並びに依存しない）
+  const earCmp = (a, b) => {
+    const x = String(a ?? ""), y = String(b ?? "");
+    return x.length - y.length || x.localeCompare(y, "ja", { numeric: true });
+  };
+  const sortCows = (cows) => [...(cows || [])].sort((a, b) => earCmp(a.ear, b.ear));
   const cur = () => recOf(state.ear);
 
   function persistUi() {
@@ -651,7 +657,7 @@
     if (state.date && state.date !== d) persist();
     state.date = d;
     const local = LS.get(dataKey(d));
-    state.cows = (local && local.cows) || [];
+    state.cows = sortCows((local && local.cows) || []);
     state.rec = {};
     Object.entries((local && local.rec) || {}).forEach(([ear, r]) => { state.rec[ear] = normRec(r); });
     persistUi();
@@ -662,13 +668,13 @@
         if (!state.cows.length) {
           const j = await (await fetch("sample/dummy_2026-12-20.json", { cache: "no-store" })).json();
           if (state.date !== d) return;
-          state.cows = j.cows || [];
+          state.cows = sortCows(j.cows || []);
         }
       } else {
         if (!getKey()) { openSettings(); return; }
         const j = BACKEND === "github" ? await ghLoad(d) : await api({ action: "targets", date: d, key: getKey() });
         if (state.date !== d) return; // 読込中に日付が変わった
-        if ((j.cows || []).length) state.cows = j.cows;
+        if ((j.cows || []).length) state.cows = sortCows(j.cows);
         // サーバーの入力結果を取り込む（この端末で未送信の牛は端末側を優先）
         Object.entries(j.records || {}).forEach(([ear, sr]) => {
           const lr = state.rec[ear];
