@@ -487,7 +487,25 @@
     return res.json();
   }
 
+  /** キーでデータリポジトリ自体に届くか先に確認する。
+      対象外リポジトリのキーだと Private リポジトリは 404 になり、
+      「その日の対象牛なし」と区別が付かないため、ここで明示的に止める。 */
+  async function ghCheckRepo() {
+    const res = await fetch(`https://api.github.com/repos/${enc(GH.owner)}/${enc(GH.repo)}`, {
+      cache: "no-store",
+      headers: { Authorization: "Bearer " + getKey(), Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" },
+    });
+    if (res.ok) return;
+    const e = new Error(res.status === 401 ? "アクセスキーが無効です（期限切れ・取り消し・コピー漏れを確認）"
+      : res.status === 404 ? `アクセスキーでデータリポジトリ ${GH.repo} にアクセスできません（キーの対象リポジトリが ${GH.repo} になっているか確認）`
+        : res.status === 403 ? "アクセスキーに権限がありません（Contents: Read and write を確認）／回数制限"
+          : `GitHub ${res.status}`);
+    e.status = res.status;
+    throw e;
+  }
+
   async function ghLoad(d) {
+    await ghCheckRepo();
     const t = await gh(ghPath(d, "targets.json"), { allow404: true });
     const cows = t ? (JSON.parse(b64dec(t.content)).cows || []) : [];
     const list = (await gh(ghPath(d, "results"), { allow404: true })) || [];
