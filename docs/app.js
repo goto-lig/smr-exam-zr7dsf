@@ -1,6 +1,6 @@
 /* 繁殖検診入力 — 依存ライブラリなし・ビルド不要
  *
- * 画面: 一覧（耳標番号のタイル） → 1頭ずつ [妊鑑] → [卵巣所見] → [処置] → [疾病・メモ] → 次の牛
+ * 画面: 一覧（耳標番号の1列リスト） → 1頭ずつ [妊鑑] → [卵巣所見] → [処置] → [疾病・メモ] → 次の牛
  * 記録: ボタンを押した瞬間・メモを1文字打った瞬間に端末(localStorage)へ保存。保存ボタンは無い。
  *       画面の位置（どの日・どの牛・どの画面）も保存し、閉じても電源が落ちてもその場所から再開する。
  * 送信: 保存先があれば、変更の数秒後・20秒ごと・電波復帰時・画面を閉じる時に自動送信。
@@ -121,6 +121,20 @@
   const fmt = (v) => (v === null || v === undefined || v === "" ? "－" : v);
   // 検診表の区分（tools/make_exam_list.py が付ける）をタイルに短く出す
   const catShort = (c) => ({ "妊娠鑑定": "妊鑑", "妊娠鑑定（再）": "再鑑", "フレッシュ": "フレ", "授精歴なし": "未AI" })[c] || c;
+  /** AI/前回 表記から「受精後◯日」を作る。日付が読める場合だけ計算し、P・D・空欄などは表記のまま出す（推測しない）。
+      表記の例: "11/9"（ダッシュボード検診表）/ "AI1回 11/22"（検診表作成ツール）/ "P" / "D" / "未授精" / "" */
+  function aiInfo(cow) {
+    const t = String((cow && cow.ai) || "").trim();
+    if (!t) return "AI －";
+    const m = t.match(/(\d{1,2})\/(\d{1,2})/);
+    const exam = /^\d{4}-\d{2}-\d{2}$/.test(state.date || "") ? new Date(state.date + "T00:00:00") : null;
+    if (!m || !exam) return "AI " + t;
+    let ai = new Date(exam.getFullYear(), Number(m[1]) - 1, Number(m[2]));
+    if (ai > exam) ai = new Date(exam.getFullYear() - 1, Number(m[1]) - 1, Number(m[2])); // 年をまたいだ授精
+    const days = Math.round((exam - ai) / 86400000);
+    const n = t.match(/AI\s*(\d+)\s*回/);
+    return `受精後${days}日${n ? `（AI${n[1]}回 ${m[1]}/${m[2]}）` : `（${m[1]}/${m[2]}）`}`;
+  }
   let toastTimer = null;
   function toast(msg) {
     let t = $("#toast");
@@ -174,8 +188,12 @@
       if (onlyTodo && st === "done") return;
       const t = btn("", "tile " + st, () => openCow(c.ear));
       t.dataset.ear = c.ear;
-      t.append(el("span", "ear", c.ear), el("span", "sub", `${fmt(c.parity)}産 ${fmt(c.dim)}日${c.cat ? " " + catShort(c.cat) : ""}`),
+      const info = el("span", "info");
+      info.append(
+        el("span", "sub", `${fmt(c.parity)}産・分娩後${fmt(c.dim)}日・${aiInfo(c)}${c.cat ? "・" + catShort(c.cat) : ""}`),
+        el("span", "sub", `乳量${fmt(c.milk)}・乳脂${fmt(c.fat)}・MUN${fmt(c.mun)}`),
         el("span", "sum", r ? summary(r) : ""));
+      t.append(el("span", "ear", c.ear), info);
       grid.appendChild(t);
     });
     const done = state.cows.filter((c) => statusOf(state.rec[c.ear]) === "done").length;
@@ -223,7 +241,7 @@
     const r = recOf(state.ear);
     $("#cowEar").textContent = cow.ear;
     $("#cowMeta").textContent = (cow.cat ? `【${cow.cat}】` : "") +
-      `${fmt(cow.parity)}産・分娩後${fmt(cow.dim)}日・${cow.ai || "－"}｜乳量${fmt(cow.milk)} 乳脂${fmt(cow.fat)} MUN${fmt(cow.mun)}`;
+      `${fmt(cow.parity)}産・分娩後${fmt(cow.dim)}日・${aiInfo(cow)}｜乳量${fmt(cow.milk)} 乳脂${fmt(cow.fat)} MUN${fmt(cow.mun)}`;
     const i = state.cows.indexOf(cow);
     $("#prevCow").disabled = i <= 0;
     $("#nextCow").disabled = i >= state.cows.length - 1;
@@ -331,7 +349,6 @@
       if (grp.label) box.appendChild(el("div", "sublbl", grp.label));
       const g = el("div", "opts two");
       (grp.options || []).forEach((o) => {
-        // 先頭グループ（よく使う）は大きなボタン、それ以外は少し小さくして一覧性を上げる
         const cls = "opt" + (gi === 0 ? "" : " mid") + (o === "なし" ? " none" : "");
         const b = btn(o, cls, () => {
           if (!multi) {

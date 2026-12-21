@@ -29,13 +29,13 @@ button:disabled{opacity:.35}
 .sync{margin-left:auto}
 .top .sync.dirty{color:#ffd27a;font-weight:700}
 
-.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:10px}
-@media (min-width:560px){.grid{grid-template-columns:repeat(4,1fr)}}
-.tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
-  min-height:92px;padding:8px 4px;background:#fff;border:2px solid var(--line);border-radius:14px;color:var(--ink)}
-.tile .ear{font-size:30px;font-weight:800;letter-spacing:.02em;line-height:1.1}
-.tile .sub{font-size:12px;color:var(--mute)}
-.tile .sum{font-size:11px;color:var(--green);font-weight:700;min-height:1.2em;text-align:center;line-height:1.2}
+.grid{display:grid;grid-template-columns:1fr;gap:8px;padding:10px}
+.tile{display:grid;grid-template-columns:118px 1fr;align-items:center;gap:10px;text-align:left;
+  min-height:88px;padding:10px 14px;background:#fff;border:2px solid var(--line);border-radius:14px;color:var(--ink)}
+.tile .ear{font-size:36px;font-weight:800;letter-spacing:.02em;line-height:1.1}
+.tile .info{display:flex;flex-direction:column;gap:3px;min-width:0}
+.tile .sub{font-size:15px;color:var(--ink);line-height:1.35}
+.tile .sum{font-size:13px;color:var(--green);font-weight:700;min-height:1.2em;line-height:1.25}
 .tile.part{background:var(--part-l);border-color:var(--part)}
 .tile.done{background:var(--green-l);border-color:var(--green)}
 .tile.done .ear::after{content:" ✓";font-size:18px;color:var(--green)}
