@@ -23,7 +23,9 @@
   const STEPS = (CFG.STEPS || ["preg", "ovary", "treat", "memo"]).filter((s) => STEP_LABEL[s]);
   const OVARY = CFG.OVARY_OPTIONS || [];
   const PREG = CFG.PREG_OPTIONS || [];
-  const TREAT = CFG.TREATMENT_OPTIONS || [];
+  const TREAT_GROUPS = (CFG.TREATMENT_GROUPS && CFG.TREATMENT_GROUPS.length)
+    ? CFG.TREATMENT_GROUPS
+    : [{ label: "", options: CFG.TREATMENT_OPTIONS || [] }];
   const DISEASE = CFG.DISEASE_OPTIONS || [];
   const PRESETS = CFG.MEMO_PRESETS || [];
 
@@ -322,28 +324,37 @@
   function viewTreat(box, r) {
     const multi = !!CFG.TREATMENT_MULTI;
     box.appendChild(el("h2", "", multi ? "処置（複数可）" : "処置"));
-    const g = el("div", "opts two");
-    const paint = () => $$(".opt", g).forEach((n) => n.classList.toggle("on", cur().treat.includes(n.textContent)));
-    TREAT.forEach((o) => {
-      const b = btn(o, "opt" + (o === "なし" ? " none" : ""), () => {
-        if (!multi) {
-          edit((x) => { x.treat = [o]; });
-          paint();
-          autoAdvance();
-          return;
-        }
-        edit((x) => {
-          if (o === "なし") x.treat = x.treat.includes("なし") ? [] : ["なし"];
-          else {
-            const s = x.treat.filter((t) => t !== "なし");
-            x.treat = s.includes(o) ? s.filter((t) => t !== o) : [...s, o];
+    const grids = [];
+    const paint = () => grids.forEach((g) =>
+      $$(".opt", g).forEach((n) => n.classList.toggle("on", cur().treat.includes(n.dataset.value))));
+    TREAT_GROUPS.forEach((grp, gi) => {
+      if (grp.label) box.appendChild(el("div", "sublbl", grp.label));
+      const g = el("div", "opts two");
+      (grp.options || []).forEach((o) => {
+        // 先頭グループ（よく使う）は大きなボタン、それ以外は少し小さくして一覧性を上げる
+        const cls = "opt" + (gi === 0 ? "" : " mid") + (o === "なし" ? " none" : "");
+        const b = btn(o, cls, () => {
+          if (!multi) {
+            edit((x) => { x.treat = [o]; });
+            paint();
+            autoAdvance();
+            return;
           }
+          edit((x) => {
+            if (o === "なし") x.treat = x.treat.includes("なし") ? [] : ["なし"];
+            else {
+              const s = x.treat.filter((t) => t !== "なし");
+              x.treat = s.includes(o) ? s.filter((t) => t !== o) : [...s, o];
+            }
+          });
+          paint();
         });
-        paint();
+        b.dataset.value = o;
+        g.appendChild(b);
       });
-      g.appendChild(b);
+      grids.push(g);
+      box.appendChild(g);
     });
-    box.appendChild(g);
     paint();
     if (r.treat.length) {
       box.appendChild(clearLink("処置を空欄に戻す", () => { edit((x) => { x.treat = []; }); paint(); }));
