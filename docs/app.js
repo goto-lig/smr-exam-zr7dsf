@@ -28,6 +28,7 @@
     : [{ label: "", options: CFG.TREATMENT_OPTIONS || [] }];
   const DISEASE = CFG.DISEASE_OPTIONS || [];
   const PRESETS = CFG.MEMO_PRESETS || [];
+  const RANGES = CFG.ALERT_RANGES || {};
 
   // ---------- 合言葉（URLの #k=... で受け取り、端末に保存して URL からは消す） ----------
   // #以降はサーバーに送られないため、GitHub Pages のアクセスログにも残らない。
@@ -133,8 +134,33 @@
     if (ai > exam) ai = new Date(exam.getFullYear() - 1, Number(m[1]) - 1, Number(m[2])); // 年をまたいだ授精
     const days = Math.round((exam - ai) / 86400000);
     const n = t.match(/AI\s*(\d+)\s*回/);
-    return `受精後${days}日${n ? `（AI${n[1]}回 ${m[1]}/${m[2]}）` : `（${m[1]}/${m[2]}）`}`;
+    // 受精日は書かない（1行増えるため。かい決定 2026-12-22）。受精後日数だけ出す。
+    return `受精後${days}日${n ? `（AI${n[1]}回）` : ""}`;
   }
+  const numOf = (v) => {
+    const n = Number(String(v ?? "").replace(/,/g, ""));
+    return Number.isFinite(n) && String(v ?? "").trim() !== "" ? n : null;
+  };
+  const outOfRange = (v, range) => {
+    const n = numOf(v);
+    return n !== null && Array.isArray(range) && (n < range[0] || n > range[1]);
+  };
+  /** 「・」区切りの1行を作る。parts は文字列か [文字列, 赤文字にするか]。 */
+  function dottedLine(cls, parts) {
+    const line = el("span", cls);
+    parts.filter((p) => p && (Array.isArray(p) ? p[0] : p)).forEach((p, i) => {
+      if (i) line.append(document.createTextNode("・"));
+      const [text, alert] = Array.isArray(p) ? p : [p, false];
+      line.append(el("span", alert ? "alert" : "", text));
+    });
+    return line;
+  }
+  const dimPart = (c) => [`分娩後${fmt(c.dim)}日`, numOf(c.dim) !== null && RANGES.dimOver != null && numOf(c.dim) > RANGES.dimOver];
+  const milkParts = (c) => [
+    [`乳量${fmt(c.milk)}`, outOfRange(c.milk, RANGES.milk)],
+    [`乳脂${fmt(c.fat)}`, outOfRange(c.fat, RANGES.fat)],
+    [`MUN${fmt(c.mun)}`, outOfRange(c.mun, RANGES.mun)],
+  ];
   let toastTimer = null;
   function toast(msg) {
     let t = $("#toast");
@@ -152,7 +178,7 @@
     if (r.treat.length) p.push(r.treat.join("・"));
     if (r.disease.length) p.push(r.disease.join("・"));
     if ((r.memo || "").trim()) p.push("📝");
-    return p.join(" ");
+    return p.join("・"); // AI（妊鑑）・卵巣・処置・疾病の間にも「・」を入れる（かい決定 2026-12-22）
   }
 
   // ---------- 1画面目：一覧 ----------
@@ -190,8 +216,8 @@
       t.dataset.ear = c.ear;
       const info = el("span", "info");
       info.append(
-        el("span", "sub", `${fmt(c.parity)}産・分娩後${fmt(c.dim)}日・${aiInfo(c)}${c.cat ? "・" + catShort(c.cat) : ""}`),
-        el("span", "sub", `乳量${fmt(c.milk)}・乳脂${fmt(c.fat)}・MUN${fmt(c.mun)}`),
+        dottedLine("sub", [`${fmt(c.parity)}産`, dimPart(c), aiInfo(c), c.cat ? catShort(c.cat) : ""]),
+        dottedLine("sub", milkParts(c)),
         el("span", "sum", r ? summary(r) : ""));
       t.append(el("span", "ear", c.ear), info);
       grid.appendChild(t);
@@ -240,8 +266,9 @@
     const cow = cowOf(state.ear);
     const r = recOf(state.ear);
     $("#cowEar").textContent = cow.ear;
-    $("#cowMeta").textContent = (cow.cat ? `【${cow.cat}】` : "") +
-      `${fmt(cow.parity)}産・分娩後${fmt(cow.dim)}日・${aiInfo(cow)}｜乳量${fmt(cow.milk)} 乳脂${fmt(cow.fat)} MUN${fmt(cow.mun)}`;
+    $("#cowMeta").replaceChildren(dottedLine("", [
+      cow.cat ? `【${cow.cat}】` : "", `${fmt(cow.parity)}産`, dimPart(cow), aiInfo(cow), ...milkParts(cow),
+    ]));
     const i = state.cows.indexOf(cow);
     $("#prevCow").disabled = i <= 0;
     $("#nextCow").disabled = i >= state.cows.length - 1;
@@ -258,6 +285,7 @@
     paintTabs();
 
     const box = $("#step");
+    box.dataset.step = state.step;
     box.replaceChildren();
     ({ preg: viewPreg, ovary: viewOvary, treat: viewTreat, memo: viewMemo })[state.step](box, r, cow);
 
@@ -394,7 +422,7 @@
     }
 
     const ta = el("textarea", "memo");
-    ta.rows = 3;
+    ta.rows = 2;
     ta.placeholder = "自由記入（音声入力も可）";
     ta.value = r.memo;
 
