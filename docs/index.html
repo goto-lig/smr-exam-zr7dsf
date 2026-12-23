@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#1f5f3f">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>下浦牧場繁殖検診</title>
-<link rel="stylesheet" href="style.css?v=20261222-0121">
+<link rel="stylesheet" href="style.css?v=20261223-2055">
 </head>
 <body>
 
@@ -17,11 +17,9 @@
   <header class="top">
     <div class="row">
       <h1>下浦牧場繁殖検診</h1>
-      <button id="settings" class="icon" type="button" aria-label="合言葉">⚙</button>
     </div>
     <div class="row">
-      <input type="date" id="date" aria-label="検診日">
-      <button id="reload" class="ghost" type="button">読込</button>
+      <select id="date" aria-label="検診日"></select>
     </div>
     <div class="row small">
       <span id="progress">0/0 済</span>
@@ -30,7 +28,6 @@
     </div>
   </header>
   <main id="grid" class="grid" aria-live="polite"></main>
-  <p class="legend small"><span class="dot"></span>未入力　<span class="dot part"></span>入力中　<span class="dot done"></span>完了</p>
 </section>
 
 <!-- ===== 2画面目以降：1頭の入力（1画面＝1項目） ===== -->
@@ -55,23 +52,8 @@
   <div class="savebar small"><span id="savedAt"></span><span class="sync js-sync"></span></div>
 </section>
 
-<dialog id="keyDialog">
-  <form method="dialog">
-    <p class="small">牧場から伝えられた合言葉（アクセスキー）を入力してください。この端末にだけ保存されます。通常は配布リンクを開くと自動で入ります。</p>
-    <input id="keyInput" type="password" autocomplete="off" placeholder="合言葉（アクセスキー）">
-    <label class="small">入力者名 <input id="whoInput" type="text" placeholder="例：山田"></label>
-    <div class="row">
-      <button id="sendNow" type="button" class="ghost">今すぐ送信</button>
-      <button id="csv" type="button" class="ghost">CSV保存（控え）</button>
-    </div>
-    <div class="row end">
-      <button value="cancel" class="ghost">閉じる</button>
-      <button id="keySave" value="ok" class="primary">保存</button>
-    </div>
-  </form>
-</dialog>
 
-<script src="config.js?v=20261222-0121"></script>
-<script src="app.js?v=20261222-0121"></script>
+<script src="config.js?v=20261223-2055"></script>
+<script src="app.js?v=20261223-2055"></script>
 </body>
 </html>

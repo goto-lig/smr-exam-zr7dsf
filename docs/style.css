@@ -23,9 +23,8 @@ button:disabled{opacity:.35}
 .top .row+.row{margin-top:6px}
 .top h1{font-size:19px;margin:0;flex:1}
 .top .small{color:#d9eadf}
-.top input[type=date]{font:inherit;font-size:17px;padding:8px;border-radius:10px;border:0;flex:1;min-width:0}
+.top select{font:inherit;font-size:17px;padding:8px;border-radius:10px;border:0;flex:1;min-width:0;background:#fff;color:var(--ink)}
 .top .ghost{background:#fff2;color:#fff;border-color:#fff8;padding:8px 14px}
-.icon{background:none;border:0;color:#fff;font-size:24px;padding:2px 6px}
 .badge{font-size:12px;background:#fff3;padding:2px 8px;border-radius:99px}
 .toggle{display:flex;align-items:center;gap:4px}
 .toggle input{width:20px;height:20px}
@@ -41,12 +40,7 @@ button:disabled{opacity:.35}
 .tile .sum{font-size:13px;color:var(--green);font-weight:700;min-height:1.2em;line-height:1.25}
 .tile.part{background:var(--part-l);border-color:var(--part)}
 .tile.done{background:var(--green-l);border-color:var(--green)}
-.tile.done .ear::after{content:" ✓";font-size:18px;color:var(--green)}
 .empty{grid-column:1/-1;padding:40px 16px;text-align:center;color:var(--mute)}
-.legend{flex:none;text-align:center;margin:0;padding:6px 0 calc(8px + env(safe-area-inset-bottom))}
-.dot{display:inline-block;width:12px;height:12px;border-radius:4px;border:2px solid var(--line);background:#fff;vertical-align:-1px}
-.dot.part{background:var(--part-l);border-color:var(--part)}
-.dot.done{background:var(--green-l);border-color:var(--green)}
 
 /* ===== 1頭の入力 ===== */
 #scrCow{height:100dvh;display:flex;flex-direction:column;overflow:hidden}
@@ -61,7 +55,6 @@ button:disabled{opacity:.35}
 .cowmeta .alert{color:#ff8a80}
 .tabs{display:flex;gap:4px}
 .tab{flex:1;background:#ffffff22;color:#fff;border:0;border-radius:10px 10px 0 0;padding:10px 0;font-size:15px;font-weight:700}
-.tab.has::after{content:" ✓"}
 .tab.off{opacity:.55}
 .tab.cur{background:#f4f6f5;color:var(--green)}
 
@@ -112,7 +105,3 @@ textarea.memo{width:100%;height:64px;resize:none;font:inherit;font-size:18px;pad
   padding:14px 20px;border-radius:14px;font-size:18px;font-weight:700;opacity:0;pointer-events:none;transition:opacity .2s;z-index:20}
 .toast.show{opacity:1}
 
-dialog{border:0;border-radius:14px;width:min(92vw,420px);max-height:calc(100dvh - 32px);overflow:hidden}
-dialog .row+.row{margin-top:10px}
-dialog input[type=password],dialog input[type=text]{width:100%;font:inherit;padding:10px;margin:6px 0;
-  border:1.5px solid var(--line);border-radius:10px}

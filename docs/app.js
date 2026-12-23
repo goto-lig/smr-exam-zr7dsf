@@ -33,8 +33,12 @@
   // #以降はサーバーに送られないため、GitHub Pages のアクセスログにも残らない。
   (function takeKeyFromHash() {
     const m = location.hash.match(/[#&]k=([^&]+)/);
-    if (m) {
-      try { localStorage.setItem("exam:key", decodeURIComponent(m[1])); } catch { /* 下の保存警告で通知 */ }
+    const w = location.hash.match(/[#&]who=([^&]+)/);
+    if (m || w) {
+      try {
+        if (m) localStorage.setItem("exam:key", decodeURIComponent(m[1]));
+        if (w) localStorage.setItem("exam:who", decodeURIComponent(w[1]));
+      } catch { /* 下の保存警告で通知 */ }
       history.replaceState(history.state, "", location.pathname + location.search);
     }
   })();
@@ -125,10 +129,10 @@
       表記の例: "11/9"（ダッシュボード検診表）/ "AI1回 11/22"（検診表作成ツール）/ "P" / "D" / "未授精" / "" */
   function aiInfo(cow) {
     const t = String((cow && cow.ai) || "").trim();
-    if (!t) return "AI －";
+    if (!t || /^(未授精|[-－ー・])$/.test(t)) return ""; // AIが無い牛は「AI」の文字自体を出さない
     const m = t.match(/(\d{1,2})\/(\d{1,2})/);
     const exam = /^\d{4}-\d{2}-\d{2}$/.test(state.date || "") ? new Date(state.date + "T00:00:00") : null;
-    if (!m || !exam) return "AI " + t;
+    if (!m || !exam) return t; // P・D等の表記はそのまま（前回・区分が無い場合も何も出さない）
     let ai = new Date(exam.getFullYear(), Number(m[1]) - 1, Number(m[2]));
     if (ai > exam) ai = new Date(exam.getFullYear() - 1, Number(m[1]) - 1, Number(m[2])); // 年をまたいだ授精
     const days = Math.round((exam - ai) / 86400000);
@@ -205,7 +209,7 @@
     const onlyTodo = $("#onlyTodo").checked;
     if (!state.cows.length) {
       grid.appendChild(el("div", "empty",
-        DEMO ? "ダミーデータを読み込めませんでした。" : "この日の検診対象牛がありません。日付を確認して「読込」を押してください。"));
+        DEMO ? "ダミーデータを読み込めませんでした。" : !getKey() ? "配布リンク（キー付きURL）から開いてください。" : "この日の検診対象牛がありません。"));
     }
     state.cows.forEach((c) => {
       const r = state.rec[c.ear];
@@ -646,7 +650,7 @@
     const dates = pendingDates();
     if (!dates.length) { if (!silent) alert("未送信のデータはありません。"); return; }
     if (!navigator.onLine) { if (!silent) alert("圏外です。電波が戻ったら自動で送信します。"); return; }
-    if (!getKey()) { if (!silent) openSettings(); return; }
+    if (!getKey()) { if (!silent) alert("配布リンク（キー付きURL）から開いてください。"); return; }
     sending = true;
     renderSync();
     let n = 0;
@@ -707,8 +711,53 @@
       s.classList.toggle("dirty", !DEMO && (n > 0 || !!lastError));
       s.textContent = DEMO ? "端末に保存（デモ）"
         : sending ? "送信中…"
-          : n ? `未送信 ${n}頭${lastError ? "（再試行します）" : ""}` : "送信済 ✓";
+          : n ? `未送信 ${n}頭${lastError ? "（再試行します）" : ""}` : "";
     });
+  }
+
+  // ---------- 検診日の選択肢（データが存在する検診日だけ。カレンダー入力・読込ボタンは無い） ----------
+  const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+  /** 端末に残っている検診日（圏外・キー無しでも選べる） */
+  function localDates() {
+    const out = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith("exam:data:") && DATE_RE.test(k.slice(10))) out.push(k.slice(10));
+    }
+    return out;
+  }
+  /** 保存先にある検診日一覧。github は exams/ 配下の日付フォルダ、gas は action=dates（未対応なら端末分だけ） */
+  async function fetchExamDates() {
+    if (DEMO) return ["2026-12-20"];
+    if (!getKey()) return [];
+    if (BACKEND === "github") {
+      await ghCheckRepo();
+      const list = (await gh(ghPath(), { allow404: true })) || [];
+      return list.filter((f) => f.type === "dir" && DATE_RE.test(f.name)).map((f) => f.name);
+    }
+    try {
+      const j = await api({ action: "dates", key: getKey() });
+      return (j.dates || []).filter((d) => DATE_RE.test(d));
+    } catch { return []; }
+  }
+  function paintDateOptions(dates) {
+    const sel = $("#date");
+    const all = [...new Set([...(dates || []), ...localDates(), ...(state.date ? [state.date] : [])])]
+      .filter((d) => DATE_RE.test(d)).sort().reverse(); // 新しい順
+    sel.replaceChildren();
+    if (!all.length) {
+      const o = el("option", "", getKey() ? "検診日なし" : "キー付きURLで開いてください");
+      o.value = "";
+      sel.appendChild(o);
+      return all;
+    }
+    all.forEach((d) => {
+      const o = el("option", "", d.replaceAll("-", "/"));
+      o.value = d;
+      sel.appendChild(o);
+    });
+    if (state.date) sel.value = state.date;
+    return all;
   }
 
   // ---------- 対象牛の読込 ----------
@@ -731,7 +780,7 @@
           state.cows = sortCows(j.cows || []);
         }
       } else {
-        if (!getKey()) { openSettings(); return; }
+        if (!getKey()) { refreshView(); return; } // キー付きURLで開くまで対象牛は出ない
         const j = BACKEND === "github" ? await ghLoad(d) : await api({ action: "targets", date: d, key: getKey() });
         if (state.date !== d) return; // 読込中に日付が変わった
         if ((j.cows || []).length) state.cows = sortCows(j.cows);
@@ -754,6 +803,7 @@
   }
 
   function refreshView() {
+    if (state.date && ![...$("#date").options].some((o) => o.value === state.date)) paintDateOptions([]);
     $("#date").value = state.date;
     if (scrCow.hidden) renderGrid();
     else if (!cowOf(state.ear)) showList();
@@ -761,45 +811,8 @@
     else renderCow();
   }
 
-  // ---------- CSV（電波がない時の控え・手渡し用） ----------
-  function exportCsv() {
-    const head = ["検診日", "耳標番号", "産次", "分娩後日数", "AI/前回", "乳量", "乳脂", "MUN",
-      "左卵巣", "右卵巣", "妊鑑", "処置", "疾病", "メモ", "完了", "入力者", "更新日時"];
-    const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-    const rows = state.cows.map((c) => {
-      const r = normRec(state.rec[c.ear]);
-      return [state.date, c.ear, c.parity, c.dim, c.ai, c.milk, c.fat, c.mun,
-        r.ovL, r.ovR, r.preg, r.treat.join("・"), r.disease.join("・"), r.memo, r.done ? "1" : "", getWho(), r.updatedAt]
-        .map(q).join(",");
-    });
-    const blob = new Blob(["﻿" + [head.map(q).join(","), ...rows].join("\r\n")], { type: "text/csv" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `検診入力_${state.date || "未設定"}.csv`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-  }
-
-  // ---------- 設定 ----------
-  function openSettings() {
-    $("#keyInput").value = getKey();
-    $("#whoInput").value = getWho();
-    $("#keyDialog").showModal();
-  }
-  $("#keySave").addEventListener("click", () => {
-    localStorage.setItem("exam:key", $("#keyInput").value.trim());
-    localStorage.setItem("exam:who", $("#whoInput").value.trim());
-  });
-  $("#keyDialog").addEventListener("close", () => {
-    if ($("#keyDialog").returnValue === "ok" && !DEMO) loadDate($("#date").value);
-  });
-  $("#sendNow").addEventListener("click", () => sendAll(false));
-  $("#csv").addEventListener("click", exportCsv);
-
   // ---------- 起動 ----------
-  $("#settings").addEventListener("click", openSettings);
-  $("#reload").addEventListener("click", () => loadDate($("#date").value));
-  $("#date").addEventListener("change", () => loadDate($("#date").value));
+  $("#date").addEventListener("change", () => loadDate($("#date").value)); // 選んだら自動で読み込む
   $("#onlyTodo").addEventListener("change", renderGrid);
   $("#toList").addEventListener("click", leaveToList);
   $("#prevCow").addEventListener("click", () => switchCow(-1));
@@ -812,14 +825,17 @@
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") beaconFlush(); });
   window.addEventListener("pagehide", beaconFlush);
 
-  const iso = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   (async () => {
-    // 前回の続きから再開（16時間以内に触っていれば、同じ日・同じ牛・同じ画面へ）
+    // 前回の続きから再開（16時間以内に触っていれば、同じ日・同じ牛・同じ画面へ）。
+    // それ以外は、データが存在する最新の検診日を自動で読み込む。
     const ui = LS.get(UI_KEY);
     const resume = ui && ui.date && Date.now() - (ui.at || 0) < 16 * 3600 * 1000;
-    const d = resume ? ui.date : DEMO ? "2026-12-20" : iso(new Date());
+    let dates = [];
+    try { dates = await fetchExamDates(); } catch (e) { lastError = e.message; }
+    const all = paintDateOptions(dates);
+    const d = resume ? ui.date : all[0] || "";
     history.replaceState(null, "");
-    await loadDate(d);
+    if (d) await loadDate(d); else { refreshView(); renderSync(); }
     if (resume && ui.ear && cowOf(ui.ear)) {
       openCow(ui.ear, ui.step);
       toast(`前回の続き：${ui.ear}`);
