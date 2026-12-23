@@ -84,7 +84,6 @@ button:disabled{opacity:.35}
   background:var(--green-l);color:var(--green);border-radius:12px}
 .side .opts{flex:1}
 .side .opt{min-height:96px;font-size:22px;padding:2px}
-.clearlink{display:block;margin:18px auto 0;background:none;border:0;color:var(--mute);text-decoration:underline;font-size:14px;padding:10px}
 textarea.memo{width:100%;height:64px;resize:none;font:inherit;font-size:18px;padding:10px;border:2px solid var(--line);border-radius:12px}
 .step[data-step="memo"] .sublbl{margin:10px 0 5px}
 .step[data-step="memo"] .opt.mid{min-height:52px;font-size:18px}

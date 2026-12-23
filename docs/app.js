@@ -327,10 +327,6 @@
     advTimer = setTimeout(() => { if (state.ear === ear && state.step === step) forward(); }, 300);
   }
 
-  function clearLink(label, onClick) {
-    return btn(label, "clearlink", onClick);
-  }
-
   function viewPreg(box, r, cow) {
     box.appendChild(el("h2", "", "妊鑑"));
     const g = el("div", "opts two tall");
@@ -420,9 +416,6 @@
       });
     });
     paint();
-    if (r.treat.length) {
-      box.appendChild(clearLink("処置を空欄に戻す", () => { edit((x) => { x.treat = []; }); paint(); }));
-    }
   }
 
   function viewMemo(box, r) {
