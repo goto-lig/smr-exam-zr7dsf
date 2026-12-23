@@ -60,7 +60,6 @@ button:disabled{opacity:.35}
 
 .step{flex:1;min-height:0;overflow:hidden;padding:12px}
 .step h2{font-size:24px;margin:4px 0 12px}
-.hint{color:var(--mute);font-size:14px;margin:8px 0}
 .sublbl{font-size:14px;color:var(--mute);margin:16px 0 6px;font-weight:600}
 .opts{display:grid;gap:10px}
 .opts.two{grid-template-columns:1fr 1fr}

@@ -21,7 +21,8 @@
 
   const STEP_LABEL = { preg: "妊鑑", ovary: "卵巣", treat: "処置", memo: "メモ" };
   const STEPS = (CFG.STEPS || ["preg", "ovary", "treat", "memo"]).filter((s) => STEP_LABEL[s]);
-  const OVARY = CFG.OVARY_OPTIONS || [];
+  const OVARY = (CFG.OVARY_OPTIONS || []).filter((o) => o !== "F・CL"); // F・CLは複数選択で作る（専用ボタンなし）
+  const OVARY_ORDER = ["F", "Fc", "CL"]; // 組み合わせ表記の並び（F・CL、Fc・CL）
   const PREG = CFG.PREG_OPTIONS || [];
   const TREAT_PROGRAM = CFG.TREATMENT_PROGRAM || ["SS", "SS1日後", "SS2日後", "SS3日後", "SS4日後", "シダー", "シダー9日", "LH", "OS", "DO", "なし"];
   const TREAT_THERAPY = CFG.TREATMENT_THERAPY || ["PG", "PG×2", "薬注"];
@@ -332,7 +333,6 @@
 
   function viewPreg(box, r, cow) {
     box.appendChild(el("h2", "", "妊鑑"));
-    if (!isAiCow(cow)) box.appendChild(el("p", "hint", "この牛は授精記録がありません（必要なときだけ入力）"));
     const g = el("div", "opts two tall");
     PREG.forEach((o) => {
       const b = btn(o, "opt " + (o === "＋" ? "plus" : "minus") + (r.preg === o ? " on" : ""), () => {
@@ -351,23 +351,35 @@
 
   function viewOvary(box, r) {
     box.appendChild(el("h2", "", "卵巣所見"));
+    // 複数選択トグル：FとCLを両方押せば「F・CL」。「－」は他の所見と排他。
+    const tokensOf = (v) => String(v || "").split("・").filter(Boolean);
+    const joinTokens = (tokens) => [...tokens]
+      .sort((a, b) => (OVARY_ORDER.indexOf(a) + 1 || 99) - (OVARY_ORDER.indexOf(b) + 1 || 99))
+      .join("・");
     [["ovL", "左"], ["ovR", "右"]].forEach(([f, label]) => {
       const sec = el("div", "side");
       sec.appendChild(el("div", "sidelbl", label));
-      const g = el("div", "opts five");
+      const g = el("div", "opts four");
+      const paint = () => {
+        const tokens = tokensOf(cur()[f]);
+        $$(".opt", g).forEach((n) => n.classList.toggle("on", tokens.includes(n.dataset.value)));
+      };
       OVARY.forEach((o) => {
-        const b = btn(o, "opt" + (r[f] === o ? " on" : ""), () => {
-          const v = cur()[f] === o ? "" : o; // 同じボタンをもう一度押すと取消
-          edit((x) => { x[f] = v; });
-          $$(".opt", g).forEach((n) => n.classList.toggle("on", n === b && !!v));
-          if (cur().ovL && cur().ovR) autoAdvance(); // 左右そろったら次の画面へ
+        const b = btn(o, "opt", () => {
+          edit((x) => {
+            if (o === "－") { x[f] = x[f] === "－" ? "" : "－"; return; }
+            const tokens = tokensOf(x[f]).filter((t) => t !== "－");
+            x[f] = joinTokens(tokens.includes(o) ? tokens.filter((t) => t !== o) : [...tokens, o]);
+          });
+          paint();
         });
+        b.dataset.value = o;
         g.appendChild(b);
       });
+      paint();
       sec.appendChild(g);
       box.appendChild(sec);
     });
-    box.appendChild(el("p", "hint", "左右を押すと自動で処置へ進みます。記録しない場合は「次へ」。"));
   }
 
   function viewTreat(box, r) {
@@ -393,7 +405,7 @@
       grids.push(g);
       box.appendChild(g);
     };
-    section("プログラム（どれか1つ）", TREAT_PROGRAM, (o) => {
+    section("プログラム", TREAT_PROGRAM, (o) => {
       edit((x) => {
         const therapy = x.treat.filter((t) => TREAT_THERAPY.includes(t));
         if (o === "なし") x.treat = x.treat.includes("なし") ? [] : ["なし"];
@@ -401,14 +413,13 @@
         else x.treat = ordered([o, ...therapy]);
       });
     });
-    section("治療（併用可）", TREAT_THERAPY, (o) => {
+    section("治療", TREAT_THERAPY, (o) => {
       edit((x) => {
         const rest = x.treat.filter((t) => t !== "なし");
         x.treat = ordered(rest.includes(o) ? rest.filter((t) => t !== o) : [...rest, o]);
       });
     });
     paint();
-    box.appendChild(el("p", "hint", "プログラムと治療は組み合わせられます。選び終わったら「次へ」。"));
     if (r.treat.length) {
       box.appendChild(clearLink("処置を空欄に戻す", () => { edit((x) => { x.treat = []; }); paint(); }));
     }
@@ -417,7 +428,7 @@
   function viewMemo(box, r) {
     box.appendChild(el("h2", "", "疾病・メモ"));
     if (DISEASE.length) {
-      box.appendChild(el("div", "sublbl", "疾病（Farmnoteに疾病登録）"));
+      box.appendChild(el("div", "sublbl", "疾病"));
       const g = el("div", "opts two");
       DISEASE.forEach((o) => {
         const b = btn(o, "opt mid" + (r.disease.includes(o) ? " on" : ""), () => {
@@ -431,11 +442,10 @@
 
     const ta = el("textarea", "memo");
     ta.rows = 2;
-    ta.placeholder = "自由記入（音声入力も可）";
     ta.value = r.memo;
 
     if (PRESETS.length) {
-      box.appendChild(el("div", "sublbl", "定型メモ（押すと追記／もう一度で取消）"));
+      box.appendChild(el("div", "sublbl", "定型メモ"));
       const g = el("div", "opts three");
       const tokens = () => (cur().memo || "").split(/\s+/).filter(Boolean);
       PRESETS.forEach((o) => {
