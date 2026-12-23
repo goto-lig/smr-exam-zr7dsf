@@ -140,18 +140,56 @@
   }
   /** AI/前回 表記から「受精後◯日」を作る。日付が読める場合だけ計算し、略称（D・P・C等）は正式名で出す。
       表記の例: "11/9"（ダッシュボード検診表）/ "AI1回 11/22"（検診表作成ツール）/ "P" / "D" / "未授精" / "" */
+  /** 前回記録のPGに併記する疾病（子宮内膜炎→内膜炎、子宮蓄膿症→蓄膿。かい決定 2026-12-23）。
+      前回疾病は disease / prevDisease / cat / ai 表記の中から拾う。無ければ空（PGのみ表示）。 */
+  function prevPgDisease(cow) {
+    const src = [cow && cow.disease, cow && cow.prevDisease, cow && cow.cat, cow && cow.ai]
+      .flatMap((v) => (Array.isArray(v) ? v : [v])).filter(Boolean).join("・");
+    return [["子宮内膜炎", "内膜炎"], ["子宮蓄膿症", "蓄膿"]]
+      .filter(([d, s]) => src.includes(d) || src.includes(s)).map(([, s]) => s);
+  }
+  /** 前回記録にPGがあるとき、区分表示から併記済みの疾病名を除く（重複表示しない）。 */
+  /** 前回記録にFc（卵胞嚢腫）があるか。LH併記用（かい決定 2026-12-23）。 */
+  function prevHasFc(cow) {
+    const src = [cow && cow.ovL, cow && cow.ovR, cow && cow.prevOvary, cow && cow.cat, cow && cow.ai]
+      .flatMap((v) => (Array.isArray(v) ? v : [v])).filter(Boolean).join("・");
+    return /Fc|卵胞嚢腫/.test(src);
+  }
+  function catLabel(cow) {
+    let cat = String((cow && cow.cat) || "").trim();
+    if (!cat) return "";
+    const t = String((cow && cow.ai) || "");
+    if (/(?<![A-Za-z])P(?![A-Za-z0-9])|PG/.test(t) && prevPgDisease(cow).length) {
+      cat = cat.replace(/子宮内膜炎|子宮蓄膿症|内膜炎|蓄膿/g, "")
+        .replace(/[・\s]+/g, "・").replace(/^・|・$/g, "").trim();
+    }
+    return cat;
+  }
   function aiInfo(cow) {
     const t = String((cow && cow.ai) || "").trim();
     if (!t || /^(未授精|[-－ー・])$/.test(t)) return ""; // AIが無い牛は「AI」の文字自体を出さない
+    // 前回記録のPGも処置要約と同じルールで疾病を併記する（かい決定 2026-12-23）
+    const pg = prevPgDisease(cow);
+    const fc = prevHasFc(cow);
+    const withPg = (s) => {
+      let out = pg.length
+        ? s.replace(/PG(×2)?(?![A-Za-z0-9（])/g, (m0) => `${m0}（${pg.join("・")}）`) : s;
+      if (fc && /LH/.test(out)) out = out.replace(/LH(?![A-Za-z0-9（])/g, "LH（Fc）")
+        .replace(/・Fc(?![A-Za-z])|(?<![A-Za-z])Fc・/g, ""); // 併記済みのFcは重複表示しない
+      return out;
+    };
     const m = t.match(/(\d{1,2})\/(\d{1,2})/);
     const exam = /^\d{4}-\d{2}-\d{2}$/.test(state.date || "") ? new Date(state.date + "T00:00:00") : null;
-    if (!m || !exam) return treatLabel(t); // D・P・C等の略称は正式名（DO・PG・シダー）で出す
+    if (!m || !exam) return withPg(treatLabel(t)); // D・P・C等の略称は正式名（DO・PG・シダー）で出す
     let ai = new Date(exam.getFullYear(), Number(m[1]) - 1, Number(m[2]));
     if (ai > exam) ai = new Date(exam.getFullYear() - 1, Number(m[1]) - 1, Number(m[2])); // 年をまたいだ授精
     const days = Math.round((exam - ai) / 86400000);
     const n = t.match(/AI\s*(\d+)\s*回/);
     // 受精日は書かない（1行増えるため。かい決定 2026-12-22）。受精後日数だけ出す。
-    return `受精後${days}日${n ? `（AI${n[1]}回）` : ""}`;
+    // 日付と併記された処置記号（P等）があれば落とさず、正式名＋疾病併記で続ける。
+    const rest = treatLabel(t.replace(/AI\s*\d+\s*回/g, "").replace(/\d{1,2}\/\d{1,2}/g, "")
+      .replace(/子宮内膜炎|子宮蓄膿症|内膜炎|蓄膿/g, "").trim());
+    return `受精後${days}日${n ? `（AI${n[1]}回）` : ""}${rest ? `・${withPg(rest)}` : ""}`;
   }
   const numOf = (v) => {
     const n = Number(String(v ?? "").replace(/,/g, ""));
@@ -196,8 +234,11 @@
     const pgDisease = [["子宮内膜炎", "内膜炎"], ["子宮蓄膿症", "蓄膿"]]
       .filter(([d]) => r.disease.includes(d)).map(([, s]) => s);
     const hasPg = treatShown.some((t) => ["PG", "PG×2", "P"].includes(t));
+    const hasFc = /Fc/.test(`${r.ovL || ""}・${r.ovR || ""}`);
     if (treatShown.length) p.push(treatShown.map((t) =>
-      treatLabel(t) + (hasPg && pgDisease.length && ["PG", "PG×2", "P"].includes(t) ? `（${pgDisease.join("・")}）` : "")
+      treatLabel(t)
+      + (hasPg && pgDisease.length && ["PG", "PG×2", "P"].includes(t) ? `（${pgDisease.join("・")}）` : "")
+      + (hasFc && ["LH", "L"].includes(t) ? "（Fc）" : "")
     ).join("・"));
     const diseaseShown = hasPg && pgDisease.length
       ? r.disease.filter((d) => !["子宮内膜炎", "子宮蓄膿症"].includes(d)) : r.disease;
@@ -243,7 +284,7 @@
       const info = el("span", "info");
       info.append(
         dottedLine("sub", [`${fmt(c.parity)}産`, dimPart(c), aiInfo(c),
-          c.cat ? [c.cat, String(c.cat).includes("繁殖中止")] : ""]),
+          catLabel(c) ? [catLabel(c), catLabel(c).includes("繁殖中止")] : ""]),
         dottedLine("sub", milkParts(c)),
         dottedLine("sum", r ? summaryParts(r) : []));
       t.append(el("span", "ear", c.ear), info);
@@ -294,7 +335,7 @@
     const r = recOf(state.ear);
     $("#cowEar").textContent = cow.ear;
     $("#cowMeta").replaceChildren(dottedLine("", [
-      cow.cat ? [`【${cow.cat}】`, String(cow.cat).includes("繁殖中止")] : "",
+      catLabel(cow) ? [`【${catLabel(cow)}】`, catLabel(cow).includes("繁殖中止")] : "",
       `${fmt(cow.parity)}産`, dimPart(cow), aiInfo(cow), ...milkParts(cow),
     ]));
     const i = state.cows.indexOf(cow);
