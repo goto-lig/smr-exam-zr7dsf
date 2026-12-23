@@ -29,7 +29,7 @@ window.EXAM_CONFIG = {
   PREG_FOR: "ai",
 
   // 卵巣所見の選択肢（左右共通）。既存ダッシュボード検診表の表記に合わせる。
-  OVARY_OPTIONS: ["F", "CL", "F・CL", "－"],
+  OVARY_OPTIONS: ["F", "CL", "F・CL", "Fc", "－"], // Fc=卵胞嚢腫（かい追加 2026-12-23）
 
   // 妊鑑の選択肢。
   PREG_OPTIONS: ["＋", "－"],

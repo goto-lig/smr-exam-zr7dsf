@@ -66,6 +66,7 @@ button:disabled{opacity:.35}
 .opts.two{grid-template-columns:1fr 1fr}
 .opts.three{grid-template-columns:repeat(3,1fr)}
 .opts.four{grid-template-columns:repeat(4,1fr)}
+.opts.five{grid-template-columns:repeat(5,1fr)}
 .opt{min-height:76px;border-radius:16px;border:2.5px solid var(--line);background:#fff;color:var(--ink);
   font-size:26px;font-weight:800;padding:6px}
 .opts.tall .opt{min-height:34vh;font-size:72px}

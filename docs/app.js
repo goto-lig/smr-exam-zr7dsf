@@ -354,7 +354,7 @@
     [["ovL", "左"], ["ovR", "右"]].forEach(([f, label]) => {
       const sec = el("div", "side");
       sec.appendChild(el("div", "sidelbl", label));
-      const g = el("div", "opts four");
+      const g = el("div", "opts five");
       OVARY.forEach((o) => {
         const b = btn(o, "opt" + (r[f] === o ? " on" : ""), () => {
           const v = cur()[f] === o ? "" : o; // 同じボタンをもう一度押すと取消
