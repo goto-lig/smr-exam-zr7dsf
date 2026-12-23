@@ -717,12 +717,16 @@
 
   // ---------- 検診日の選択肢（データが存在する検診日だけ。カレンダー入力・読込ボタンは無い） ----------
   const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-  /** 端末に残っている検診日（圏外・キー無しでも選べる） */
+  /** 端末に残っている検診日（圏外・キー無しでも選べる）。
+      対象牛リストを実際に読み込んだ日だけ。旧カレンダーで開いただけの日は
+      空の exam:data: が残るため、牛が1頭も無い日は実在しない検診日として出さない。 */
   function localDates() {
     const out = [];
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
-      if (k && k.startsWith("exam:data:") && DATE_RE.test(k.slice(10))) out.push(k.slice(10));
+      if (!k || !k.startsWith("exam:data:") || !DATE_RE.test(k.slice(10))) continue;
+      const v = LS.get(k);
+      if (v && Array.isArray(v.cows) && v.cows.length) out.push(k.slice(10));
     }
     return out;
   }
@@ -733,7 +737,11 @@
     if (BACKEND === "github") {
       await ghCheckRepo();
       const list = (await gh(ghPath(), { allow404: true })) || [];
-      return list.filter((f) => f.type === "dir" && DATE_RE.test(f.name)).map((f) => f.name);
+      const dirs = list.filter((f) => f.type === "dir" && DATE_RE.test(f.name)).map((f) => f.name);
+      // 対象牛リスト（targets.json）がある日だけ。空フォルダ等の残骸は出さない。
+      const checked = await Promise.all(dirs.map(async (d) =>
+        (await gh(ghPath(d, "targets.json"), { allow404: true })) ? d : null));
+      return checked.filter(Boolean);
     }
     try {
       const j = await api({ action: "dates", key: getKey() });
@@ -742,7 +750,7 @@
   }
   function paintDateOptions(dates) {
     const sel = $("#date");
-    const all = [...new Set([...(dates || []), ...localDates(), ...(state.date ? [state.date] : [])])]
+    const all = [...new Set([...(dates || []), ...localDates()])]
       .filter((d) => DATE_RE.test(d)).sort().reverse(); // 新しい順
     sel.replaceChildren();
     if (!all.length) {
@@ -833,10 +841,10 @@
     let dates = [];
     try { dates = await fetchExamDates(); } catch (e) { lastError = e.message; }
     const all = paintDateOptions(dates);
-    const d = resume ? ui.date : all[0] || "";
+    const d = resume && all.includes(ui.date) ? ui.date : all[0] || "";
     history.replaceState(null, "");
     if (d) await loadDate(d); else { refreshView(); renderSync(); }
-    if (resume && ui.ear && cowOf(ui.ear)) {
+    if (resume && d === ui.date && ui.ear && cowOf(ui.ear)) {
       openCow(ui.ear, ui.step);
       toast(`前回の続き：${ui.ear}`);
     } else showList();
