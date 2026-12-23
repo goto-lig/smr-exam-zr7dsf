@@ -27,6 +27,7 @@
   const TREAT_PROGRAM = (CFG.TREATMENT_PROGRAM || ["SS", "SS1日後", "SS2日後", "SS3日後", "SS4日後", "シダー9日", "LH", "DO"]).filter((o) => o !== "なし"); // 未選択＝処置なし（「なし」ボタンなし）
   const TREAT_THERAPY = CFG.TREATMENT_THERAPY || ["PG", "PG×2", "薬注"];
   const DISEASE = CFG.DISEASE_OPTIONS || [];
+  const BCS = (CFG.BCS_OPTIONS || [2.5, 2.75, 3.0, 3.25, 3.5, 3.75, 4.0]).map(Number);
   const PRESETS = CFG.MEMO_PRESETS || [];
   const RANGES = CFG.ALERT_RANGES || {};
 
@@ -69,13 +70,15 @@
   const state = { date: "", cows: [], rec: {}, ear: null, step: null };
 
   const blankRec = () => ({
-    preg: "", ovL: "", ovR: "", treat: [], disease: [], memo: "",
+    preg: "", ovL: "", ovR: "", treat: [], disease: [], bcs: null, memo: "",
     done: false, step: "", updatedAt: "", dirty: false,
   });
   const toArr = (t) => (Array.isArray(t) ? t : String(t || "").split(/[・＋+]/).filter(Boolean));
-  const normRec = (r) => ({ ...blankRec(), ...(r || {}), treat: toArr(r && r.treat), disease: toArr(r && r.disease) });
+  // BCSは数値（2.5〜4.0、0.25刻み）で保存し、未選択・既存データ（BCSなし）は null
+  const normBcs = (v) => { const n = Number(v); return v !== null && v !== "" && v !== undefined && BCS.includes(n) ? n : null; };
+  const normRec = (r) => ({ ...blankRec(), ...(r || {}), treat: toArr(r && r.treat), disease: toArr(r && r.disease), bcs: normBcs(r && r.bcs) });
   const recOf = (ear) => (state.rec[ear] ||= blankRec());
-  const isFilled = (r) => !!(r && (r.preg || r.ovL || r.ovR || r.treat.length || r.disease.length || (r.memo || "").trim()));
+  const isFilled = (r) => !!(r && (r.preg || r.ovL || r.ovR || r.treat.length || r.disease.length || r.bcs != null || (r.memo || "").trim()));
   const statusOf = (r) => (r && r.done ? "done" : isFilled(r) ? "part" : "");
   const cowOf = (ear) => state.cows.find((c) => c.ear === ear);
   // 個体番号（耳標）は常に昇順で表示する（データ側の並びに依存しない）
@@ -521,6 +524,18 @@
       box.appendChild(g);
     }
 
+    // BCS（裏の記録。一覧には表示しない。かい決定 2026-12-23）
+    box.appendChild(el("div", "sublbl", "BCS"));
+    const bg = el("div", "opts seven");
+    BCS.forEach((o) => {
+      const b = btn(o.toFixed(2).replace(/0$/, ""), "opt small" + (r.bcs === o ? " on" : ""), () => {
+        edit((x) => { x.bcs = x.bcs === o ? null : o; }); // 同じボタンをもう一度で取消
+        $$(".opt", bg).forEach((n, i) => n.classList.toggle("on", cur().bcs === BCS[i]));
+      });
+      bg.appendChild(b);
+    });
+    box.appendChild(bg);
+
     const ta = el("textarea", "memo");
     ta.rows = 2;
     ta.value = r.memo;
@@ -613,7 +628,7 @@
 
   const toWire = (ear, r) => ({
     ear, preg: r.preg, ovL: r.ovL, ovR: r.ovR, treat: r.treat.join("・"), disease: r.disease.join("・"),
-    memo: r.memo, done: r.done ? "1" : "", updatedAt: r.updatedAt,
+    bcs: normBcs(r.bcs), memo: r.memo, done: r.done ? "1" : "", updatedAt: r.updatedAt,
   });
 
   // ---------- 送信（GitHub：非公開データリポジトリ） ----------
