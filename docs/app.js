@@ -24,7 +24,7 @@
   const OVARY = (CFG.OVARY_OPTIONS || []).filter((o) => o !== "F・CL"); // F・CLは複数選択で作る（専用ボタンなし）
   const OVARY_ORDER = ["F", "Fc", "CL"]; // 組み合わせ表記の並び（F・CL、Fc・CL）
   const PREG = CFG.PREG_OPTIONS || [];
-  const TREAT_PROGRAM = (CFG.TREATMENT_PROGRAM || ["SS", "SS1日後", "SS2日後", "SS3日後", "SS4日後", "シダー", "シダー9日", "LH", "OS", "DO"]).filter((o) => o !== "なし"); // 未選択＝処置なし（「なし」ボタンなし）
+  const TREAT_PROGRAM = (CFG.TREATMENT_PROGRAM || ["SS", "SS1日後", "SS2日後", "SS3日後", "SS4日後", "シダー9日", "LH", "DO"]).filter((o) => o !== "なし"); // 未選択＝処置なし（「なし」ボタンなし）
   const TREAT_THERAPY = CFG.TREATMENT_THERAPY || ["PG", "PG×2", "薬注"];
   const DISEASE = CFG.DISEASE_OPTIONS || [];
   const PRESETS = CFG.MEMO_PRESETS || [];
