@@ -50,6 +50,9 @@ window.EXAM_CONFIG = {
   // 文字列はそのまま検診結果・ダッシュボード検診表・Farmnote対応表（mapping/farmnote_mapping.json）のキーになる。
   TREATMENT_PROGRAM: ["SS", "SS1日後", "SS2日後", "SS3日後", "SS4日後", "シダー", "シダー9日", "LH", "OS", "DO"],
   TREATMENT_THERAPY: ["PG", "PG×2", "薬注"],
+  // セットボタン（かい決定 2026-12-23）：PGは治療に含まれるため、LHと分けて押す代わりに
+  // 「PG・LH」ボタンを置く。保存値は従来どおり PG と LH の2項目（ダッシュボードのセット扱いと同じ）。
+  TREATMENT_SET: ["PG・LH"],
 
   // 旧形式（グループなし）の互換用。全処置項目の一覧。
   TREATMENT_OPTIONS: ["SS", "SS1日後", "SS2日後", "SS3日後", "SS4日後", "シダー", "シダー9日", "LH", "OS", "DO", "PG", "PG×2", "薬注"],

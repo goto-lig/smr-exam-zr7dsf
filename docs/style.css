@@ -68,7 +68,7 @@ button:disabled{opacity:.35}
 .opts.five{grid-template-columns:repeat(5,1fr)}
 .opt{min-height:76px;border-radius:16px;border:2.5px solid var(--line);background:#fff;color:var(--ink);
   font-size:26px;font-weight:800;padding:6px}
-.opts.tall .opt{min-height:34vh;font-size:72px}
+.opts.tall .opt{min-height:24vh;font-size:56px}
 .opt.mid{font-size:20px;min-height:64px}
 .opt.small{font-size:16px;font-weight:600;min-height:52px}
 .opt.wide{width:100%;margin-top:12px;font-size:20px;min-height:64px}

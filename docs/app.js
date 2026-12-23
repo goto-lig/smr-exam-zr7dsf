@@ -229,7 +229,12 @@
     const p = [];
     if (r.preg) p.push("妊鑑" + r.preg);
     if (r.ovL || r.ovR) p.push(`左${r.ovL || "・"}右${r.ovR || "・"}`);
+    // PGとLHのセットは「PG・LH」の順で出す（既存の LH・PG 表記も同じ。かい決定 2026-12-23）
     const treatShown = r.treat.filter((t) => t !== "なし");
+    if (treatShown.includes("PG") && treatShown.includes("LH")) {
+      treatShown.splice(treatShown.indexOf("PG"), 1);
+      treatShown.splice(treatShown.indexOf("LH"), 0, "PG");
+    }
     // PGは疾病を併記する（子宮内膜炎→PG（内膜炎）、子宮蓄膿症→PG（蓄膿）。かい決定 2026-12-23）
     const pgDisease = [["子宮内膜炎", "内膜炎"], ["子宮蓄膿症", "蓄膿"]]
       .filter(([d]) => r.disease.includes(d)).map(([, s]) => s);
@@ -444,17 +449,28 @@
   }
 
   function viewTreat(box, r) {
-    // ダッシュボード検診表と同じ形：プログラムはどれか1つ、治療は併用できる（例：LH・PG）。
+    // ダッシュボード検診表と同じ形：プログラムはどれか1つ、治療は併用できる。
+    // PG・LH はセットボタン（かい決定 2026-12-23）。保存値は従来どおり PG と LH の2項目で、
+    // ダッシュボード取り込みではセット扱い（LHプログラム＋PG治療）になる。
     box.appendChild(el("h2", "", "処置"));
     const grids = [];
+    const isSetOn = (t) => t.includes("PG") && t.includes("LH");
     const paint = () => grids.forEach((g) =>
-      $$(".opt", g).forEach((n) => n.classList.toggle("on", cur().treat.includes(n.dataset.value))));
-    // 並びは常に「プログラム・治療」の順にそろえる（既存データの表記も壊さない）
-    const ordered = (list) => [
-      ...TREAT_PROGRAM.filter((o) => list.includes(o)),
-      ...TREAT_THERAPY.filter((o) => list.includes(o)),
-      ...list.filter((o) => o !== "なし" && !TREAT_PROGRAM.includes(o) && !TREAT_THERAPY.includes(o)),
-    ];
+      $$(".opt", g).forEach((n) => n.classList.toggle("on",
+        n.dataset.value === "PG・LH" ? isSetOn(cur().treat) : cur().treat.includes(n.dataset.value))));
+    // 並びは「プログラム・治療」の順。ただしPG・LHセットは「PG・LH」の順にそろえる
+    const ordered = (list) => {
+      const out = [
+        ...TREAT_PROGRAM.filter((o) => list.includes(o)),
+        ...TREAT_THERAPY.filter((o) => list.includes(o)),
+        ...list.filter((o) => o !== "なし" && !TREAT_PROGRAM.includes(o) && !TREAT_THERAPY.includes(o)),
+      ];
+      if (out.includes("PG") && out.includes("LH")) {
+        out.splice(out.indexOf("PG"), 1);
+        out.splice(out.indexOf("LH"), 0, "PG");
+      }
+      return out;
+    };
     const section = (label, options, onTap) => {
       box.appendChild(el("div", "sublbl", label));
       const g = el("div", "opts three");
@@ -466,8 +482,16 @@
       grids.push(g);
       box.appendChild(g);
     };
-    section("プログラム", TREAT_PROGRAM, (o) => {
+    const programOptions = [...TREAT_PROGRAM];
+    programOptions.splice(programOptions.indexOf("LH") + 1, 0, "PG・LH"); // LHの隣にセットボタン
+    section("プログラム", programOptions, (o) => {
       edit((x) => {
+        if (o === "PG・LH") {
+          // セット選択：LHプログラム＋PG治療。もう一度押すと両方取消（薬注は残す）
+          const rest = x.treat.filter((t) => !["LH", "PG", "PG×2"].includes(t) && TREAT_THERAPY.includes(t));
+          x.treat = isSetOn(x.treat) ? ordered(rest) : ordered(["PG", "LH", ...rest]);
+          return;
+        }
         const therapy = x.treat.filter((t) => TREAT_THERAPY.includes(t));
         if (x.treat.includes(o)) x.treat = ordered(therapy); // 同じボタンをもう一度で取消
         else x.treat = ordered([o, ...therapy]);
