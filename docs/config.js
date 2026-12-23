@@ -48,11 +48,11 @@ window.EXAM_CONFIG = {
   // 同日ダッシュボード画面で全項目を確認済み）。
   // プログラムはどれか1つ、治療は併用できる（例：LH・PG）。未選択＝「なし」。
   // 文字列はそのまま検診結果・ダッシュボード検診表・Farmnote対応表（mapping/farmnote_mapping.json）のキーになる。
-  TREATMENT_PROGRAM: ["SS", "SS1日後", "SS2日後", "SS3日後", "SS4日後", "シダー", "シダー9日", "LH", "OS", "DO", "なし"],
+  TREATMENT_PROGRAM: ["SS", "SS1日後", "SS2日後", "SS3日後", "SS4日後", "シダー", "シダー9日", "LH", "OS", "DO"],
   TREATMENT_THERAPY: ["PG", "PG×2", "薬注"],
 
   // 旧形式（グループなし）の互換用。全処置項目の一覧。
-  TREATMENT_OPTIONS: ["SS", "SS1日後", "SS2日後", "SS3日後", "SS4日後", "シダー", "シダー9日", "LH", "OS", "DO", "なし", "PG", "PG×2", "薬注"],
+  TREATMENT_OPTIONS: ["SS", "SS1日後", "SS2日後", "SS3日後", "SS4日後", "シダー", "シダー9日", "LH", "OS", "DO", "PG", "PG×2", "薬注"],
 
   // 疾病ボタン（Farmnote に「疾病障害」として別登録するもの。mapping/farmnote_mapping.json と同じ名前にする）
   DISEASE_OPTIONS: ["子宮内膜炎", "子宮蓄膿症", "肢痛"],

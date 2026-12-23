@@ -24,7 +24,7 @@
   const OVARY = (CFG.OVARY_OPTIONS || []).filter((o) => o !== "F・CL"); // F・CLは複数選択で作る（専用ボタンなし）
   const OVARY_ORDER = ["F", "Fc", "CL"]; // 組み合わせ表記の並び（F・CL、Fc・CL）
   const PREG = CFG.PREG_OPTIONS || [];
-  const TREAT_PROGRAM = CFG.TREATMENT_PROGRAM || ["SS", "SS1日後", "SS2日後", "SS3日後", "SS4日後", "シダー", "シダー9日", "LH", "OS", "DO", "なし"];
+  const TREAT_PROGRAM = (CFG.TREATMENT_PROGRAM || ["SS", "SS1日後", "SS2日後", "SS3日後", "SS4日後", "シダー", "シダー9日", "LH", "OS", "DO"]).filter((o) => o !== "なし"); // 未選択＝処置なし（「なし」ボタンなし）
   const TREAT_THERAPY = CFG.TREATMENT_THERAPY || ["PG", "PG×2", "薬注"];
   const DISEASE = CFG.DISEASE_OPTIONS || [];
   const PRESETS = CFG.MEMO_PRESETS || [];
@@ -179,9 +179,9 @@
     const p = [];
     if (r.preg) p.push("妊" + r.preg);
     if (r.ovL || r.ovR) p.push(`左${r.ovL || "・"}右${r.ovR || "・"}`);
-    if (r.treat.length) p.push(r.treat.join("・"));
+    const treatShown = r.treat.filter((t) => t !== "なし");
+    if (treatShown.length) p.push(treatShown.join("・"));
     if (r.disease.length) p.push(r.disease.join("・"));
-    if ((r.memo || "").trim()) p.push("📝");
     return p.join("・"); // AI（妊鑑）・卵巣・処置・疾病の間にも「・」を入れる（かい決定 2026-12-22）
   }
 
@@ -388,13 +388,13 @@
     const ordered = (list) => [
       ...TREAT_PROGRAM.filter((o) => list.includes(o)),
       ...TREAT_THERAPY.filter((o) => list.includes(o)),
-      ...list.filter((o) => !TREAT_PROGRAM.includes(o) && !TREAT_THERAPY.includes(o)),
+      ...list.filter((o) => o !== "なし" && !TREAT_PROGRAM.includes(o) && !TREAT_THERAPY.includes(o)),
     ];
     const section = (label, options, onTap) => {
       box.appendChild(el("div", "sublbl", label));
       const g = el("div", "opts three");
       options.forEach((o) => {
-        const b = btn(o, "opt mid" + (o === "なし" ? " none" : ""), () => { onTap(o); paint(); });
+        const b = btn(o, "opt mid", () => { onTap(o); paint(); });
         b.dataset.value = o;
         g.appendChild(b);
       });
@@ -404,8 +404,7 @@
     section("プログラム", TREAT_PROGRAM, (o) => {
       edit((x) => {
         const therapy = x.treat.filter((t) => TREAT_THERAPY.includes(t));
-        if (o === "なし") x.treat = x.treat.includes("なし") ? [] : ["なし"];
-        else if (x.treat.includes(o)) x.treat = ordered(therapy); // 同じボタンをもう一度で取消
+        if (x.treat.includes(o)) x.treat = ordered(therapy); // 同じボタンをもう一度で取消
         else x.treat = ordered([o, ...therapy]);
       });
     });
