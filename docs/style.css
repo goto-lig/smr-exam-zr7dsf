@@ -77,6 +77,8 @@ button:disabled{opacity:.35}
 .opt.on{background:var(--sel);border-color:var(--sel);color:var(--sel-ink)}
 .opt.plus{color:var(--plus);border-color:#e8b4b0}
 .opt.minus{color:var(--minus);border-color:#b3c4e6}
+.opt.stop{color:#c62828;border-color:#e8b4b0}
+.opt.stop.on{background:#c62828;border-color:#c62828;color:#fff}
 .opt.plus.on{background:var(--plus);border-color:var(--plus);color:#fff}
 .opt.minus.on{background:var(--minus);border-color:var(--minus);color:#fff}
 .side{display:flex;gap:10px;align-items:stretch;margin-bottom:14px}

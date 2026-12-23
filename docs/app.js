@@ -175,14 +175,16 @@
     toastTimer = setTimeout(() => t.classList.remove("show"), 2200);
   }
 
-  function summary(r) {
+  function summaryParts(r) {
     const p = [];
     if (r.preg) p.push("妊" + r.preg);
     if (r.ovL || r.ovR) p.push(`左${r.ovL || "・"}右${r.ovR || "・"}`);
     const treatShown = r.treat.filter((t) => t !== "なし");
     if (treatShown.length) p.push(treatShown.join("・"));
     if (r.disease.length) p.push(r.disease.join("・"));
-    return p.join("・"); // AI（妊鑑）・卵巣・処置・疾病の間にも「・」を入れる（かい決定 2026-12-22）
+    // 繁殖中止は赤字で出す（かい決定 2026-12-23）
+    if ((r.memo || "").split(/\s+/).includes("繁殖中止")) p.push(["繁殖中止", true]);
+    return p; // AI（妊鑑）・卵巣・処置・疾病の間にも「・」を入れる（かい決定 2026-12-22）
   }
 
   // ---------- 1画面目：一覧 ----------
@@ -220,9 +222,10 @@
       t.dataset.ear = c.ear;
       const info = el("span", "info");
       info.append(
-        dottedLine("sub", [`${fmt(c.parity)}産`, dimPart(c), aiInfo(c), c.cat ? catShort(c.cat) : ""]),
+        dottedLine("sub", [`${fmt(c.parity)}産`, dimPart(c), aiInfo(c),
+          c.cat ? [catShort(c.cat), String(c.cat).includes("繁殖中止")] : ""]),
         dottedLine("sub", milkParts(c)),
-        el("span", "sum", r ? summary(r) : ""));
+        dottedLine("sum", r ? summaryParts(r) : []));
       t.append(el("span", "ear", c.ear), info);
       grid.appendChild(t);
     });
@@ -271,7 +274,8 @@
     const r = recOf(state.ear);
     $("#cowEar").textContent = cow.ear;
     $("#cowMeta").replaceChildren(dottedLine("", [
-      cow.cat ? `【${cow.cat}】` : "", `${fmt(cow.parity)}産`, dimPart(cow), aiInfo(cow), ...milkParts(cow),
+      cow.cat ? [`【${cow.cat}】`, String(cow.cat).includes("繁殖中止")] : "",
+      `${fmt(cow.parity)}産`, dimPart(cow), aiInfo(cow), ...milkParts(cow),
     ]));
     const i = state.cows.indexOf(cow);
     $("#prevCow").disabled = i <= 0;
@@ -441,7 +445,7 @@
       const g = el("div", "opts three");
       const tokens = () => (cur().memo || "").split(/\s+/).filter(Boolean);
       PRESETS.forEach((o) => {
-        const b = btn(o, "opt small" + (tokens().includes(o) ? " on" : ""), () => {
+        const b = btn(o, "opt small" + (o === "繁殖中止" ? " stop" : "") + (tokens().includes(o) ? " on" : ""), () => {
           edit((x) => {
             const t = tokens();
             x.memo = t.includes(o) ? t.filter((w) => w !== o).join(" ") : [...t, o].join(" ");
