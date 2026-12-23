@@ -124,16 +124,28 @@
     return e;
   }
   const fmt = (v) => (v === null || v === undefined || v === "" ? "－" : v);
-  // 検診表の区分（tools/make_exam_list.py が付ける）をタイルに短く出す
-  const catShort = (c) => ({ "妊娠鑑定": "妊鑑", "妊娠鑑定（再）": "再鑑", "フレッシュ": "フレ", "授精歴なし": "未AI" })[c] || c;
-  /** AI/前回 表記から「受精後◯日」を作る。日付が読める場合だけ計算し、P・D・空欄などは表記のまま出す（推測しない）。
+  /** 処置・プログラムの略称を表示時だけ正式名にする（保存値は変えない。かい決定 2026-12-23）。
+      ダッシュボード検診表の常時表示記号 S・C・L・D・P・薬 に対応。正式表記（SS・シダー・LH・DO・PG・薬注等）はそのまま。 */
+  function treatLabel(v) {
+    return String(v ?? "")
+      .replace(/(?<![A-Za-z])C9(?![A-Za-z0-9])/g, "シダー9日")
+      .replace(/(?<![A-Za-z])S([1-4])(?![A-Za-z0-9])/g, "SS$1日後")
+      .replace(/(?<![A-Za-z])S(?![A-Za-z0-9])/g, "SS")
+      .replace(/(?<![A-Za-z])C(?![A-Za-z0-9])/g, "シダー")
+      .replace(/(?<![A-Za-z])L(?![A-Za-z0-9])/g, "LH")
+      .replace(/(?<![A-Za-z])D(?![A-Za-z0-9])/g, "DO")
+      .replace(/(?<![A-Za-z])P(?![A-Za-z0-9])/g, "PG")
+      .replace(/(?<![A-Za-z])O(?![A-Za-z0-9])/g, "OS")
+      .replace(/薬(?!注)/g, "薬注");
+  }
+  /** AI/前回 表記から「受精後◯日」を作る。日付が読める場合だけ計算し、略称（D・P・C等）は正式名で出す。
       表記の例: "11/9"（ダッシュボード検診表）/ "AI1回 11/22"（検診表作成ツール）/ "P" / "D" / "未授精" / "" */
   function aiInfo(cow) {
     const t = String((cow && cow.ai) || "").trim();
     if (!t || /^(未授精|[-－ー・])$/.test(t)) return ""; // AIが無い牛は「AI」の文字自体を出さない
     const m = t.match(/(\d{1,2})\/(\d{1,2})/);
     const exam = /^\d{4}-\d{2}-\d{2}$/.test(state.date || "") ? new Date(state.date + "T00:00:00") : null;
-    if (!m || !exam) return t; // P・D等の表記はそのまま（前回・区分が無い場合も何も出さない）
+    if (!m || !exam) return treatLabel(t); // D・P・C等の略称は正式名（DO・PG・シダー）で出す
     let ai = new Date(exam.getFullYear(), Number(m[1]) - 1, Number(m[2]));
     if (ai > exam) ai = new Date(exam.getFullYear() - 1, Number(m[1]) - 1, Number(m[2])); // 年をまたいだ授精
     const days = Math.round((exam - ai) / 86400000);
@@ -177,11 +189,19 @@
 
   function summaryParts(r) {
     const p = [];
-    if (r.preg) p.push("妊" + r.preg);
+    if (r.preg) p.push("妊鑑" + r.preg);
     if (r.ovL || r.ovR) p.push(`左${r.ovL || "・"}右${r.ovR || "・"}`);
     const treatShown = r.treat.filter((t) => t !== "なし");
-    if (treatShown.length) p.push(treatShown.join("・"));
-    if (r.disease.length) p.push(r.disease.join("・"));
+    // PGは疾病を併記する（子宮内膜炎→PG（内膜炎）、子宮蓄膿症→PG（蓄膿）。かい決定 2026-12-23）
+    const pgDisease = [["子宮内膜炎", "内膜炎"], ["子宮蓄膿症", "蓄膿"]]
+      .filter(([d]) => r.disease.includes(d)).map(([, s]) => s);
+    const hasPg = treatShown.some((t) => ["PG", "PG×2", "P"].includes(t));
+    if (treatShown.length) p.push(treatShown.map((t) =>
+      treatLabel(t) + (hasPg && pgDisease.length && ["PG", "PG×2", "P"].includes(t) ? `（${pgDisease.join("・")}）` : "")
+    ).join("・"));
+    const diseaseShown = hasPg && pgDisease.length
+      ? r.disease.filter((d) => !["子宮内膜炎", "子宮蓄膿症"].includes(d)) : r.disease;
+    if (diseaseShown.length) p.push(diseaseShown.join("・"));
     // 繁殖中止は赤字で出す（かい決定 2026-12-23）
     if ((r.memo || "").split(/\s+/).includes("繁殖中止")) p.push(["繁殖中止", true]);
     return p; // AI（妊鑑）・卵巣・処置・疾病の間にも「・」を入れる（かい決定 2026-12-22）
@@ -223,7 +243,7 @@
       const info = el("span", "info");
       info.append(
         dottedLine("sub", [`${fmt(c.parity)}産`, dimPart(c), aiInfo(c),
-          c.cat ? [catShort(c.cat), String(c.cat).includes("繁殖中止")] : ""]),
+          c.cat ? [c.cat, String(c.cat).includes("繁殖中止")] : ""]),
         dottedLine("sub", milkParts(c)),
         dottedLine("sum", r ? summaryParts(r) : []));
       t.append(el("span", "ear", c.ear), info);
